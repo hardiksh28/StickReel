@@ -4,7 +4,10 @@
 
 ## What it does
 
-- **Five formats:** Explainer, Story time, A vs B, Myth vs fact, Top 5. The AI writes a hook, a middle and an ending in the chosen format.
+- **Six formats:** Explainer, Story time, A vs B, Myth vs fact, Top 5, Quiz.
+- **Interactive scenes:** quiz (answer cards, ticking countdown, reveal) and poll scenes, speech bubbles, and shareable watch links where viewers tap answers and get a score.
+- **Bring your own voice:** upload an ElevenLabs file or any recording; it's transcribed on-device (Whisper, word timestamps) and scenes and captions are locked to it.
+- **Week Pass ($2, Dodo Payments):** free exports carry a small tag; the pass removes it for 7 days. Stateless signed passes, no database. The AI writes a hook, a middle and an ending in the chosen format.
 - **Edit everything:** every line, pose (16), face (7), prop (26), camera move and sound, with live scene previews. You can also ask the AI to rewrite a single scene.
 - **Characters:** one or two stick figures per scene, each with its own ink colour and an accessory (cap, glasses, bow, tie, crown, headphones, hair).
 - **3 looks:** Chalkboard, Paper Doodle, Neon Night. The accent colour comes from the topic.
@@ -41,10 +44,28 @@ Without a key, scripts come from a built-in template and the online voices show 
 | `GROQ_API_KEY`, `OPENROUTER_API_KEY` | Optional | Backup script writers if Gemini is busy |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Optional | Shared rate limiting across Vercel instances (free Upstash tier) |
 | `GEMINI_MODEL`, `GEMINI_TTS_MODEL` | Optional | Override model IDs if Google renames them |
+| `DODO_API_KEY` | For payments | Dodo Payments API key (Developer → API Keys) |
+| `DODO_PRODUCT_ID` | For payments | The one-time $2 "Week Pass" product's ID |
+| `PASS_SECRET` | For payments | Any long random string; signs the pass tokens. Changing it invalidates existing passes |
+| `DODO_MODE` | For payments | `test` (default) or `live` |
+| `PASS_PRICE_LABEL` | Optional | Price shown on the pricing page, default `$2` |
 
 3. Check `https://<your-app>/api/health`. It should say `"providers":["gemini"]` and `"tts":true`.
 
 Vercel's Hobby plan is for non-commercial use. If you start charging, move to Vercel Pro or use Cloudflare.
+
+## Switch on payments (Dodo)
+
+1. In Dodo, create a **one-time** product called "Week Pass" priced at $2, and copy its product ID.
+2. In Vercel, add `DODO_API_KEY`, `DODO_PRODUCT_ID`, `PASS_SECRET` (e.g. run `openssl rand -hex 32`) and `DODO_MODE=test`. Redeploy.
+3. Buy a pass on `/pricing.html` with a Dodo test card. You should land back on the pricing page with "Your Week Pass is active".
+4. Switch to live keys and set `DODO_MODE=live`.
+
+No webhook is needed: after checkout, Dodo sends the buyer back to `/pricing.html?return=1&payment_id=…`, and the server confirms that payment with Dodo before signing a pass. The pass ends 7 days after the payment time, so claiming the same payment twice can't extend it. Buyers can restore a pass on another browser by pasting their payment ID.
+
+## SEO pages
+
+`web/scripts/seo-data.mjs` holds the content for the keyword pages, templates and guides. `npm run build` (and `npm run dev`) regenerates them into `web/public`, along with `sitemap.xml` and `robots.txt`. To add a template, add an entry to `TEMPLATES` and rebuild.
 
 ## Deploy on Cloudflare (free, commercial use allowed)
 
@@ -59,9 +80,9 @@ npm run deploy                 # builds web/ and deploys site + API
 
 ```bash
 cd web
-npm run test:api                         # API: parsing, sanitising, fallback, rate limit, TTS (8 tests)
+npm run test:api                         # API: parsing, fallback, rate limit, TTS, payments, storyboard (13 tests)
 npm run build && npx vite preview &      # then:
-npm test                                 # browser smoke test: landing → script → MP4 export, Hindi voice path
+npm test                                 # browser smoke test: export, Hindi voice, quiz + watch link, voiceover, pricing, SEO pages
 ```
 
 GitHub Actions runs both on every push (`.github/workflows/ci.yml`).
