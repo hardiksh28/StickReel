@@ -8,10 +8,10 @@ StickReel moves all three onto the user's own browser, which is why it can stay 
 | Cost centre | Typical SaaS | StickReel |
 |---|---|---|
 | Script LLM | paid API | free tiers (Gemini → Groq → OpenRouter → Workers AI) + 24h cache + offline template |
-| Voice | ElevenLabs etc., per minute | Kokoro-82M in a Web Worker (WebGPU/WASM). Model cached after first load |
+| Voice | ElevenLabs etc., per minute | Kokoro-82M in a Web Worker (WebGPU/WASM), cached after first load. Optional online Gemini TTS for Hindi and 100+ languages |
 | Rendering | server farm (Remotion/FFmpeg) | Canvas 2D + WebCodecs on the user's device, faster than real time |
 | Storage | S3/R2 per GB | IndexedDB on device. MP4 goes straight to Downloads |
-| Server | containers | one Cloudflare Worker (100k req/day free; static assets free and unlimited) |
+| Server | containers | Vercel functions or one Cloudflare Worker, both running the same `web/server/api.js` |
 
 Server cost per video ≈ **1 API request**.
 
@@ -49,6 +49,8 @@ Server cost per video ≈ **1 API request**.
 
 ## Key decisions
 
+**0. One API implementation, two hosts.** `web/server/api.js` is a standard `fetch(request, env)` handler. Vercel calls it through `web/api/*.js`, Cloudflare through `worker/src/index.js`, and `npm run dev` through a Vite middleware. So there's only one copy of the business logic.
+
 **1. One schema for everything** (`web/src/core/schema.js`). The LLM prompt, the Worker's validator,
 the editor dropdowns and the renderer all import the same enums (`POSES`, `PROPS`...). If you add a pose,
 it appears in the AI prompt, the editor and the renderer at once. All AI output goes through
@@ -79,7 +81,7 @@ and no storage bill. The `store/db.js` API is small enough to swap for Supabase 
 | >100k API calls/day | Workers Paid ($5/mo) | $5 |
 | Free LLM quotas exhausted | add a paid Gemini Flash-Lite key as first provider | about $0.0003 per script |
 | Users want cloud sync / accounts | Supabase (free: 50k MAU) — `projects` table + RLS, swap `store/db.js` | $0 → $25 |
-| Hindi voice | add a server TTS provider behind `/api/tts` (Gemini TTS / Google Cloud TTS free tier / self-hosted Piper) | $0 at low volume |
+| Online voice quota runs out | `/api/tts` uses Gemini TTS: switch `GEMINI_TTS_MODEL`, add billing, or self-host Piper behind the same endpoint | $0 at low volume |
 | Weak phones can't render | optional server render: same `renderFrame` in headless Chrome or node-canvas on a free Oracle VM, results to R2 (10 GB free) | $0 |
 | Monetise | Pro plan (no watermark, more styles, cloud render) through Razorpay / Dodo / Lemon Squeezy | % fees |
 
@@ -89,4 +91,5 @@ and no storage bill. The `store/db.js` API is small enough to swap for Supabase 
 - **New prop:** add to `PROPS` and draw it in `PROP_FNS` (props.js), centred in a 120px box.
 - **New style:** add an entry to `THEME_DEFS` (themes.js) and `THEMES` (schema.js).
 - **New LLM provider:** add an object to `PROVIDERS` in worker/src/index.js and list it in `PROVIDERS` env.
-- **New TTS provider:** implement `speak(text, voice) → {samples, sampleRate}` in tts.js.
+- **New TTS provider:** implement `speak(text, voice) → {samples, sampleRate}` in tts.js (see `speakOnline` for a server-backed example).
+- **New format:** add it to `FORMATS` (schema.js), `FORMAT_RULES` (server/api.js) and `FORMAT_BANKS` (offline.js).

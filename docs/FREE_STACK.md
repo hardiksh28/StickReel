@@ -38,7 +38,7 @@ Gemini free-tier prompts may be used by Google to improve its products. Say so i
 |---|---|---|---|
 | **Kokoro-82M via kokoro-js** ✅ default | $0, runs in the browser | English (US/UK voices) | Apache-2.0. About 90 MB, downloaded once and cached. WebGPU is fast; WASM is slower but works |
 | Piper (self-host) | $0 on a free VM | many, incl. Hindi voices | MIT. Run on Oracle Cloud Always Free (4 ARM cores / 24 GB) behind `/api/tts` |
-| Gemini TTS (`gemini-*-flash-tts`) | free tier quotas | 24+ languages incl. Hindi | Easiest Hindi option. Call from the Worker |
+| **Gemini TTS** ✅ built in (`/api/tts`) | free-tier quota on your Gemini key | 100+ languages incl. Hindi | Default model `gemini-3.8-flash-lite-tts`. One request per scene |
 | Google Cloud TTS | free monthly character allowance | Hindi WaveNet/Neural | Needs a billing account on file |
 | Browser `speechSynthesis` | $0 | OS voices incl. Hindi | Can't be recorded into the export, so preview only |
 | User's own voice | $0 | any | Future: mic record / upload per scene |

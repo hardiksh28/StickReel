@@ -8,7 +8,8 @@
 - [ ] Turn on Cloudflare Turnstile (`TURNSTILE_SECRET` + add the widget to the Idea step) if you see abuse
 - [ ] Have privacy.html / terms.html reviewed (they're templates; mention that topics go to AI providers)
 - [ ] Add Cloudflare Web Analytics snippet + Sentry
-- [ ] Create `og.png` (1200×630) from a nice frame for link previews
+- [x] `og.png` social preview, icons and web app manifest are in `web/public`
+- [ ] Replace `stickreel.app` in `index.html`, `robots.txt` and `sitemap.xml` if your domain is different
 - [ ] Test on: Chrome desktop, Android Chrome (mid-range phone), iPhone Safari, Firefox
 - [ ] Make 10 demo videos yourself and post them as the gallery and as social proof
 
@@ -20,13 +21,14 @@
 - Launch directories (there are dozens and most are free)
 
 ## After launch: what users will ask for (in order)
-1. Hindi voice → add Gemini TTS or Piper behind `/api/tts`
+1. ~~Hindi voice~~ ✅ online Gemini voices
 2. Upload/record own voice per scene
-3. Custom character colours, hats and accessories (cheap: draw on the head joint)
+3. ~~Character colours and accessories~~ ✅
 4. More styles: whiteboard hand-drawing reveal, comic panels
-5. Templates: "story time", "A vs B", "top 5 facts", "myth vs fact"
+5. ~~Formats: story time, A vs B, top 5, myth vs fact~~ ✅
 6. Background music picker + volume
 7. Accounts + cloud sync (Supabase)
+8. A gallery of community videos on the landing page
 
 ## Optional monetisation (keep the free tier generous)
 - Free: everything, with a watermark and 90s max
