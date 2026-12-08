@@ -14,16 +14,28 @@ import { renderFrame, layoutFor, ensureFonts } from './render/scene.js';
 import { THEME_DEFS, topicHue } from './render/themes.js';
 import { mixAudio } from './export/audio.js';
 import { exportVideo } from './export/exporter.js';
-import { saveProject, listProjects, deleteProject } from './store/db.js';
+import { saveProject, listProjects, deleteProject, getAudio, saveAudio } from './store/db.js';
+import { projectFromVoiceover, MAX_VOICEOVER_SECONDS } from './core/voiceover.js';
+import { shareUrl } from './core/share.js';
 import { h, $, toast, fmtTime, titleCase, download, slug, debounce, autoGrow } from './ui/dom.js';
 import { thumbCanvas, paintThumb } from './ui/thumb.js';
+import { passActive, passInfo, refreshPass, formatExpiry } from './core/pass.js';
+
+// Free exports always carry the small tag; a Week Pass makes it optional (off by default).
+const withPass = (p) => ({ ...p, watermark: passActive() ? !!p.watermarkWithPass : true });
+function watermarkToggle(target, onChange) {
+  if (!passActive()) {
+    return h('p', { class: 'tiny pass-hint' }, 'Free exports include a small "made with StickReel" tag. ', h('a', { href: '/pricing.html' }, 'Remove it for $2 a week'), '.');
+  }
+  return toggle('Keep the "made with StickReel" tag', !!target.watermarkWithPass, (v) => { target.watermarkWithPass = v; onChange(); });
+}
 
 // ---------------------------------------------------------------- state
 const PREFS_KEY = 'stickreel:prefs';
 const loadPrefs = () => { try { return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}'); } catch { return {}; } };
 const savePrefs = (d) => {
-  const { theme, length, language, aspect, voice, voiceSpeed, music, captions, watermark, progress, cast, format, captionPosition, captionSize } = d;
-  try { localStorage.setItem(PREFS_KEY, JSON.stringify({ theme, length, language, aspect, voice, voiceSpeed, music, captions, watermark, progress, cast, format, captionPosition, captionSize })); } catch { /* private mode */ }
+  const { theme, length, language, aspect, voice, voiceSpeed, music, captions, watermarkWithPass, progress, cast, format, captionPosition, captionSize } = d;
+  try { localStorage.setItem(PREFS_KEY, JSON.stringify({ theme, length, language, aspect, voice, voiceSpeed, music, captions, watermarkWithPass, progress, cast, format, captionPosition, captionSize })); } catch { /* private mode */ }
 };
 
 const state = {
@@ -111,6 +123,7 @@ async function renderLibrary() {
       h('div', { class: 'lib-actions' },
         h('button', { class: 'btn quiet sm', onclick: async () => {
           const copy = normalizeProject({ ...np, id: uid('pr'), title: `${np.title} (copy)`, createdAt: Date.now() });
+          if (np.voiceover) { const blob = await getAudio(np.voiceover.id); const vid = uid('vo'); if (blob) await saveAudio(vid, blob); copy.voiceover = { ...np.voiceover, id: vid }; }
           await saveProject(copy); toast('Duplicated', 'ok'); renderLibrary();
         } }, 'Duplicate'),
         h('button', { class: 'btn quiet sm', onclick: () => download(new Blob([JSON.stringify(np, null, 2)], { type: 'application/json' }), `${slug(np.title)}.stickreel.json`) }, 'Export'),
@@ -231,7 +244,9 @@ function ideaView() {
         toggle('Background music', d.music, (v) => set({ music: v }, false)),
         toggle('Word-by-word captions', d.captions, (v) => set({ captions: v }, false)),
         toggle('Progress bar', d.progress, (v) => set({ progress: v }, false)),
-        toggle('"made with StickReel" tag', d.watermark, (v) => set({ watermark: v }, false)))),
+        watermarkToggle(state.draft, () => savePrefs(state.draft)))),
+
+    voiceoverDrop(),
 
     h('div', { class: 'actions' },
       h('button', { class: 'btn primary big', id: 'generate', disabled: state.busy, onclick: onGenerate }, state.busy ? 'Writing your script…' : 'Write my script'),
@@ -241,6 +256,66 @@ function ideaView() {
       } }, 'I’ll write it myself'),
       h('span', { class: 'tiny muted kbd-hint' }, 'Press Enter to start')),
   );
+}
+
+
+// ---------------------------------------------------------------- voiceover upload
+function voiceoverDrop() {
+  const status = h('p', { class: 'tiny muted', 'aria-live': 'polite' }, `MP3, WAV or M4A, up to ${MAX_VOICEOVER_SECONDS / 60} minutes. Stays on your device.`);
+  const input = h('input', { type: 'file', accept: 'audio/*,.mp3,.wav,.m4a,.ogg,.webm', class: 'sr-only', id: 'vo-file' });
+  const zone = h('label', { class: 'drop', for: 'vo-file' },
+    h('strong', {}, 'Already have a voiceover?'),
+    h('span', {}, 'Drop an ElevenLabs file (or any recording) here. StickReel listens to it, cuts the scenes and times every caption to your voice.'),
+    status, input);
+  const handle = async (file) => {
+    if (!file) return;
+    if (!/^audio\/|^video\/webm/.test(file.type) && !/\.(mp3|wav|m4a|ogg|webm|aac|flac)$/i.test(file.name)) { toast('That file isn’t audio. Use MP3, WAV or M4A.', 'error'); return; }
+    zone.classList.add('busy'); state.busy = true;
+    try {
+      const { project, warning } = await projectFromVoiceover(file, { ...state.draft, topic: (state.draft.topic || '').trim() }, { onProgress: (m) => { status.textContent = m; } });
+      state.project = project; invalidate(); await persistNow();
+      toast(warning || 'Scenes built from your voiceover. Check the lines, then preview.', warning ? 'warn' : 'ok', 7000);
+      state.busy = false; go('script');
+    } catch (e) {
+      console.error(e); state.busy = false; zone.classList.remove('busy');
+      status.textContent = e.message; toast(`Couldn’t use that audio. ${e.message}`, 'error', 7000);
+    }
+  };
+  input.addEventListener('change', () => handle(input.files?.[0]));
+  zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('over'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('over'));
+  zone.addEventListener('drop', (e) => { e.preventDefault(); zone.classList.remove('over'); handle(e.dataTransfer?.files?.[0]); });
+  return zone;
+}
+
+function voiceoverPanel(p) {
+  return h('div', { class: 'vo-panel' },
+    h('span', { class: 'label' }, 'Voice'),
+    h('p', { class: 'small' }, h('strong', {}, 'Your voiceover: '), p.voiceover.name, ` (${fmtTime(p.voiceover.duration)})`),
+    h('button', { class: 'btn sm', onclick: () => {
+      if (!confirm('Remove your voiceover and use a StickReel voice instead? Scene timing will be recalculated.')) return;
+      p.voiceover = null; p.voice = 'af_heart';
+      p.scenes = p.scenes.map((sc, i) => { const { vo, ...rest } = sc; return normalizeScene(rest, i); });
+      touch(); render();
+    } }, 'Use a StickReel voice instead'));
+}
+
+// ---------------------------------------------------------------- interactive scene editor
+function interactiveEditor(s, update) {
+  const it = s.interactive || { kind: 'none', question: '', options: ['', '', '', ''], answer: 0, seconds: 5 };
+  const opts = [...it.options, '', '', '', ''].slice(0, 4);
+  const set = (patch) => update({ interactive: { ...it, options: opts, ...patch } });
+  const box = h('details', { class: 'interactive', open: !!s.interactive || null },
+    h('summary', {}, s.interactive ? `${titleCase(s.interactive.kind)}: ${s.interactive.question || 'untitled'}` : 'Make it interactive (quiz or poll)'),
+    h('div', { class: 'mini-grid' },
+      sel('Type', it.kind || 'none', ['none', 'quiz', 'poll'], (v) => { update({ interactive: v === 'none' ? null : { ...it, kind: v, question: it.question || (v === 'poll' ? 'Which one would you pick?' : 'What do you think?'), options: opts.filter(Boolean).length >= 2 ? opts : (v === 'poll' ? ['This one', 'That one', '', ''] : ['Answer one', 'Answer two', 'Answer three', 'Answer four']) } }); render(); }, (o) => (o === 'none' ? 'Off' : titleCase(o))),
+      h('label', { class: 'mini wide' }, h('span', {}, 'Question on screen'), h('input', { value: it.question, maxlength: 80, placeholder: 'Which planet is biggest?', oninput: (e) => set({ question: e.target.value }) })),
+      ...opts.map((o, i) => h('label', { class: 'mini' }, h('span', {}, `Option ${'ABCD'[i]}${i > 1 ? ' (optional)' : ''}`),
+        h('input', { value: o, maxlength: 32, oninput: (e) => { opts[i] = e.target.value; set({}); } }))),
+      it.kind === 'quiz' ? sel('Right answer', String(it.answer ?? 0), ['0', '1', '2', '3'], (v) => set({ answer: +v }), (o) => `Option ${'ABCD'[+o]}`) : null,
+      it.kind === 'quiz' ? sel('Countdown', String(it.seconds || 5), ['3', '5', '7'], (v) => set({ seconds: +v }), (o) => `${o} seconds`) : null),
+    h('p', { class: 'tiny muted' }, it.kind === 'poll' ? 'Shows the options with "Comment your pick below" to boost comments.' : 'Viewers see the options and a countdown, then the right answer lights up. On a shared watch link they can tap to answer.'));
+  return box;
 }
 
 function toggle(label, checked, onChange) {
@@ -286,6 +361,7 @@ function sel(label, value, options, onchange, fmt = titleCase) {
 
 function scriptView() {
   const p = state.project;
+  const vo = !!p.voiceover;
   const est = estimateTimeline(p).duration;
   const reRender = () => { touch(); render(); };
 
@@ -304,6 +380,7 @@ function scriptView() {
         autoGrow(h('textarea', { id: `nar-${s.id}`, class: 'narration', rows: 1, value: s.narration, oninput: (e) => update({ narration: e.target.value || ' ' }) })),
         h('div', { class: 'mini-grid' },
           h('label', { class: 'mini wide' }, h('span', {}, 'Big text'), h('input', { value: s.onScreenText, maxlength: 40, oninput: (e) => update({ onScreenText: e.target.value }) })),
+          h('label', { class: 'mini wide' }, h('span', {}, 'Speech bubble (optional)'), h('input', { value: s.bubble || '', maxlength: 60, placeholder: 'Wait, what?!', oninput: (e) => update({ bubble: e.target.value }) })),
           ...s.characters.flatMap((c, k) => [
             sel(k === 0 ? 'Narrator does' : 'Friend does', c.pose, POSES, (v) => updateChar(k, { pose: v })),
             sel('Face', c.expression, EXPRESSIONS, (v) => updateChar(k, { expression: v })),
@@ -311,17 +388,19 @@ function scriptView() {
           sel('Prop', s.prop, PROPS, (v) => update({ prop: v }), (o) => (o === 'none' ? 'No prop' : titleCase(o))),
           sel('Camera', s.camera, CAMERAS, (v) => update({ camera: v })),
           sel('Sound', s.sfx, SFX, (v) => update({ sfx: v }), (o) => (o === 'none' ? 'Silent' : titleCase(o)))),
+        interactiveEditor(s, update),
+        vo && s.vo ? h('p', { class: 'tiny muted' }, `Timed to your voiceover: ${fmtTime(s.vo.start)}–${fmtTime(s.vo.end)}. Editing the line changes the captions only.`) : null,
         h('div', { class: 'scene-actions' },
           s.characters.length < 2
             ? h('button', { class: 'btn quiet sm', onclick: () => { update({ characters: [{ ...s.characters[0], side: 'left' }, { pose: 'idle', expression: 'neutral', side: 'right' }] }); render(); } }, '+ Friend')
             : h('button', { class: 'btn quiet sm', onclick: () => { update({ characters: [{ ...s.characters[0], side: 'center' }] }); render(); } }, '− Friend'),
-          h('button', { class: 'btn quiet sm', 'aria-label': 'Move up', disabled: i === 0, onclick: () => { [p.scenes[i - 1], p.scenes[i]] = [p.scenes[i], p.scenes[i - 1]]; reRender(); } }, '↑'),
-          h('button', { class: 'btn quiet sm', 'aria-label': 'Move down', disabled: i === p.scenes.length - 1, onclick: () => { [p.scenes[i + 1], p.scenes[i]] = [p.scenes[i], p.scenes[i + 1]]; reRender(); } }, '↓'),
-          h('button', { class: 'btn quiet sm', onclick: () => { p.scenes.splice(i + 1, 0, normalizeScene({ ...s, id: uid('sc') }, i + 1)); reRender(); } }, 'Duplicate'),
-          h('button', { class: 'btn quiet sm danger', disabled: p.scenes.length < 2, onclick: () => { p.scenes.splice(i, 1); reRender(); } }, 'Delete'),
+          h('button', { class: 'btn quiet sm', 'aria-label': 'Move up', disabled: vo || i === 0, onclick: () => { [p.scenes[i - 1], p.scenes[i]] = [p.scenes[i], p.scenes[i - 1]]; reRender(); } }, '↑'),
+          h('button', { class: 'btn quiet sm', 'aria-label': 'Move down', disabled: vo || i === p.scenes.length - 1, onclick: () => { [p.scenes[i + 1], p.scenes[i]] = [p.scenes[i], p.scenes[i + 1]]; reRender(); } }, '↓'),
+          vo ? null : h('button', { class: 'btn quiet sm', onclick: () => { p.scenes.splice(i + 1, 0, normalizeScene({ ...s, id: uid('sc') }, i + 1)); reRender(); } }, 'Duplicate'),
+          h('button', { class: 'btn quiet sm danger', disabled: vo || p.scenes.length < 2, onclick: () => { p.scenes.splice(i, 1); reRender(); } }, 'Delete'),
           h('span', { class: 'spacer' }),
-          note,
-          h('button', { class: 'btn sm', onclick: async (e) => {
+          vo ? null : note,
+          vo ? null : h('button', { class: 'btn sm', onclick: async (e) => {
             const b = e.currentTarget; b.disabled = true; b.textContent = 'Rewriting…';
             try { p.scenes[i] = await regenerateScene(p, i, note.value || 'make it better'); touch(); render(); toast(`${tag} rewritten`, 'ok'); }
             catch (err) { toast(`The AI couldn't rewrite this scene right now (${err.message}). Edit it by hand or try again in a minute.`, 'error', 7000); b.disabled = false; b.textContent = 'Rewrite with AI'; }
@@ -337,12 +416,12 @@ function scriptView() {
         h('h1', { class: 'hand page-title' }, 'Your script'),
         h('p', { class: 'muted small' }, `${p.scenes.length} scenes, about ${Math.round(est)} seconds. Edit any line, pose or prop. The little previews update as you type.`)),
       ...cards,
-      h('button', { class: 'add-scene', onclick: () => { p.scenes.push(normalizeScene({ narration: 'A new line for your video.', onScreenText: '' }, p.scenes.length)); reRender(); } }, '+ Add a scene')),
+      vo ? null : h('button', { class: 'add-scene', onclick: () => { p.scenes.push(normalizeScene({ narration: 'A new line for your video.', onScreenText: '' }, p.scenes.length)); reRender(); } }, '+ Add a scene')),
     h('aside', { class: 'settings sheet' },
       h('h2', { class: 'side-title' }, 'Video settings'),
       chipGroup('Style', p.theme, Object.entries(THEME_DEFS).map(([k, t]) => [k, t.label]), (v) => set({ theme: v })),
       chipGroup('Shape', p.aspect, [['9:16', '9:16'], ['16:9', '16:9'], ['1:1', '1:1']], (v) => set({ aspect: v })),
-      h('div', { class: 'field' }, h('span', { class: 'label' }, 'Voice'),
+      vo ? voiceoverPanel(p) : h('div', { class: 'field' }, h('span', { class: 'label' }, 'Voice'),
         h('select', { 'aria-label': 'Voice', onchange: (e) => set({ voice: e.target.value }) }, ...voiceOptions(p.voice))),
       chipGroup('Captions', p.captions ? p.captionPosition : 'off', [['bottom', 'Bottom'], ['middle', 'Middle'], ['off', 'Off']],
         (v) => set(v === 'off' ? { captions: false } : { captions: true, captionPosition: v })),
@@ -350,7 +429,7 @@ function scriptView() {
       h('div', { class: 'toggles stack' },
         toggle('Background music', p.music, (v) => set({ music: v })),
         toggle('Progress bar', p.progress, (v) => set({ progress: v })),
-        toggle('"made with StickReel" tag', p.watermark, (v) => set({ watermark: v }))),
+        watermarkToggle(p, () => { touch(); render(); })),
       h('details', { class: 'more' }, h('summary', {}, 'Characters'), castEditor(p, () => { touch(); })),
       h('button', { class: 'btn primary big block', onclick: () => go('preview') }, 'Preview video')),
   );
@@ -382,7 +461,7 @@ function previewView() {
   const clock = h('span', { class: 'clock' }, '');
   const playBtn = h('button', { class: 'btn primary play', 'aria-label': 'Play' }, '▶');
 
-  const draw = () => { renderFrame(ctx, p, timeline, t); scrub.value = t; clock.textContent = `${fmtTime(t)} / ${fmtTime(timeline.duration)}`; };
+  const draw = () => { renderFrame(ctx, withPass(p), timeline, t); scrub.value = t; clock.textContent = `${fmtTime(t)} / ${fmtTime(timeline.duration)}`; };
   ensureFonts().then(draw);
 
   const stopAudio = () => { try { src?.stop(); } catch { /* noop */ } src = null; };
@@ -443,7 +522,7 @@ function previewView() {
     try {
       const tl = await ensureVoicedTimeline((m) => { exportStatus.textContent = m; });
       const started = performance.now();
-      const res = await exportVideo(p, tl, { signal: abort.signal, onProgress: (f, msg) => {
+      const res = await exportVideo(withPass(p), tl, { signal: abort.signal, onProgress: (f, msg) => {
         bar.firstChild.style.width = `${Math.round(f * 100)}%`; bar.setAttribute('aria-valuenow', Math.round(f * 100)); exportStatus.textContent = msg;
       } });
       window.__lastExport = res;
@@ -467,7 +546,7 @@ function previewView() {
     h('button', { class: 'btn sm', onclick: async () => {
       await ensureFonts();
       const c = h('canvas', { width: L.W, height: L.H });
-      renderFrame(c.getContext('2d'), { ...p, progress: false, captions: false }, estimateTimeline(p), 1.2);
+      renderFrame(c.getContext('2d'), { ...withPass(p), progress: false, captions: false }, estimateTimeline(p), 1.2);
       c.toBlob((b) => download(b, `${slug(p.title)}-thumbnail.png`), 'image/png');
     } }, 'Thumbnail PNG'),
     h('button', { class: 'btn sm', onclick: async () => {
@@ -477,6 +556,17 @@ function previewView() {
     } }, 'Subtitles (.srt)'),
     h('button', { class: 'btn sm', onclick: () => download(new Blob([JSON.stringify(p, null, 2)], { type: 'application/json' }), `${slug(p.title)}.stickreel.json`) }, 'Project file'));
 
+  const shareBox = h('div', { class: 'share-box' },
+    h('button', { class: 'btn block', onclick: async (e) => {
+      const b = e.currentTarget;
+      try {
+        const url = await shareUrl(p);
+        if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: p.title, text: 'Can you beat this stickman quiz?', url }).catch(() => {});
+        else { await navigator.clipboard.writeText(url); b.textContent = 'Link copied'; setTimeout(() => { b.textContent = 'Share interactive link'; }, 2500); }
+      } catch (err) { toast(`Couldn't make the link: ${err.message}`, 'error'); }
+    } }, 'Share interactive link'),
+    h('p', { class: 'tiny muted' }, p.voiceover ? 'Viewers get the animation, captions and music. Your uploaded voice isn’t included in links.' : 'Anyone with the link can watch and tap quiz answers in their browser. No upload needed.'));
+
   return h('div', { class: 'preview-layout' },
     h('section', { class: 'stage' },
       canvas,
@@ -485,8 +575,12 @@ function previewView() {
       h('div', { class: 'strip-wrap' }, h('span', { class: 'tiny muted' }, 'Jump to scene'), strip)),
     h('aside', { class: 'export sheet' },
       h('h2', { class: 'side-title' }, 'Export'),
+      passActive()
+        ? h('p', { class: 'tiny pass-hint ok' }, `Week Pass active until ${formatExpiry(passInfo().exp)}. No watermark.`)
+        : h('p', { class: 'tiny pass-hint' }, 'Exports include a small tag. ', h('a', { href: '/pricing.html' }, 'Remove it for $2 a week'), '.'),
       qualitySel, exportBtn, bar, exportStatus, result,
       h('h3', { class: 'side-sub' }, 'Also download'), extras,
+      h('h3', { class: 'side-sub' }, 'Share'), shareBox,
       h('button', { class: 'btn quiet block', onclick: () => go('script') }, 'Back to the script')),
   );
 }
@@ -511,6 +605,8 @@ function boot() {
   if (params.get('topic')) state.draft.topic = params.get('topic').slice(0, 200);
   if (params.get('format') && FORMATS[params.get('format')]) state.draft.format = params.get('format');
   render();
+  const hadPass = passActive();
+  refreshPass().then((info) => { if (info.active !== hadPass) render(); });
   serverHealth().then((hh) => { health = hh || {}; if (!health.tts) health.tts = false; if (state.step === 'idea' || state.step === 'script') render(); });
   if (params.get('topic') && params.get('go') === '1') onGenerate();
 }

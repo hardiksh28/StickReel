@@ -15,7 +15,7 @@ export default {
     if (!url.pathname.startsWith('/api/')) return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found', { status: 404 });
 
     try {
-      if (url.pathname === '/api/health') return json({ ok: true, providers: activeProviders(env).map((p) => p.name), tts: !!env.GEMINI_API_KEY }, 200, cors);
+      if (url.pathname === '/api/health') return json({ ok: true, providers: activeProviders(env).map((p) => p.name), tts: !!env.GEMINI_API_KEY, payments: paymentsReady(env), price: env.PASS_PRICE_LABEL || '$2' }, 200, cors);
       if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405, cors);
 
       const ip = request.headers.get('cf-connecting-ip') || (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'anon';
@@ -27,6 +27,10 @@ export default {
       if (url.pathname === '/api/script') return await handleScript(body, env, ctx, cors);
       if (url.pathname === '/api/scene') return await handleScene(body, env, cors);
       if (isTTS) return await handleTTS(body, env, cors);
+      if (url.pathname === '/api/storyboard') return await handleStoryboard(body, env, cors);
+      if (url.pathname === '/api/pass/checkout') return await passCheckout(body, env, cors, url);
+      if (url.pathname === '/api/pass/claim') return await passClaim(body, env, cors);
+      if (url.pathname === '/api/pass/verify') return await passVerify(body, env, cors);
       return json({ error: 'Not found' }, 404, cors);
     } catch (err) {
       console.error(err);
@@ -75,6 +79,98 @@ async function handleScene(body, env, cors) {
   return json({ scene, provider }, 200, cors);
 }
 
+// ---------------- storyboard for an uploaded voiceover ----------------
+// The words are fixed (they come from the user's audio); the AI only directs the visuals.
+async function handleStoryboard(body, env, cors) {
+  const language = body.language === 'hi' ? 'hi' : 'en';
+  const lines = (Array.isArray(body.scenes) ? body.scenes : []).slice(0, 40).map((x) => String(x?.narration || '').slice(0, 400));
+  if (!lines.length) return json({ error: 'No lines to storyboard' }, 400, cors);
+  const prompt = `These are the narration lines of a stickman video, in order. The words are final; do NOT change them.\n${lines.map((l, i) => `${i + 1}. ${l}`).join('\n')}\n\nFor EACH line return a scene object with onScreenText, characters, prop, camera and sfx (no narration field). Return JSON: {"title": string, "scenes": [ ...exactly ${lines.length} objects in the same order... ]}`;
+  const { data, provider } = await complete(env, systemPrompt(language), prompt);
+  const visuals = Array.isArray(data?.scenes) ? data.scenes : [];
+  const scenes = lines.map((narration, i) => ({ ...sanitizeScene({ ...(visuals[i] || {}), narration }), narration }));
+  return json({ title: clip(data?.title, 80), scenes, provider }, 200, cors);
+}
+
+// ---------------- Week Pass (Dodo Payments) ----------------
+// Stateless: the server confirms the payment with Dodo, then signs a pass token
+// {pid, exp}. Expiry is fixed from the payment's own timestamp, so re-claiming
+// the same payment never extends it. No database needed.
+const PASS_DAYS = 7;
+const paymentsReady = (env) => !!(env.DODO_API_KEY && env.DODO_PRODUCT_ID && env.PASS_SECRET);
+const dodoBase = (env) => (env.DODO_MODE === 'live' ? 'https://live.dodopayments.com' : 'https://test.dodopayments.com');
+
+async function dodo(env, path, init = {}) {
+  const r = await timedFetch(`${dodoBase(env)}${path}`, {
+    ...init,
+    headers: { authorization: `Bearer ${env.DODO_API_KEY}`, 'content-type': 'application/json', ...(init.headers || {}) },
+  }, 20000);
+  return r.json();
+}
+
+async function passCheckout(body, env, cors, url) {
+  if (!paymentsReady(env)) return json({ error: 'Payments aren\'t switched on yet. Check back soon.' }, 503, cors);
+  const origin = env.SITE_URL || `${url.protocol}//${url.host}`;
+  const email = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.email || '') ? body.email : undefined;
+  const d = await dodo(env, '/checkouts', {
+    method: 'POST',
+    body: JSON.stringify({
+      product_cart: [{ product_id: env.DODO_PRODUCT_ID, quantity: 1 }],
+      return_url: `${origin}/pricing.html?return=1`,
+      ...(email ? { customer: { email } } : {}),
+      metadata: { product: 'week_pass' },
+    }),
+  });
+  if (!d?.checkout_url) throw Object.assign(new Error(`dodo checkout: ${JSON.stringify(d).slice(0, 200)}`), { status: 502, publicMessage: 'Couldn\'t open checkout. Try again in a minute.' });
+  return json({ checkout_url: d.checkout_url, session_id: d.session_id }, 200, cors);
+}
+
+async function passClaim(body, env, cors) {
+  if (!paymentsReady(env)) return json({ error: 'Payments aren\'t switched on yet.' }, 503, cors);
+  const paymentId = String(body.payment_id || '').slice(0, 100);
+  const sessionId = String(body.session_id || '').slice(0, 100);
+  if (!paymentId && !sessionId) return json({ error: 'Missing payment reference' }, 400, cors);
+  let pay = null;
+  if (paymentId) pay = await dodo(env, `/payments/${encodeURIComponent(paymentId)}`).catch(() => null);
+  if ((!pay || !pay.status) && sessionId) {
+    const sess = await dodo(env, `/checkouts/${encodeURIComponent(sessionId)}`).catch(() => null);
+    if (sess?.payment_id) pay = { payment_id: sess.payment_id, status: sess.payment_status, created_at: sess.created_at };
+  }
+  const status = pay?.status || pay?.payment_status;
+  if (status !== 'succeeded') return json({ error: status === 'processing' ? 'Your payment is still processing. Try again in a minute.' : 'We couldn\'t confirm this payment.' }, 402, cors);
+  const pid = pay.payment_id || paymentId;
+  const paidAt = Date.parse(pay.created_at || '') || Date.now();
+  const exp = paidAt + PASS_DAYS * 864e5;
+  if (exp < Date.now()) return json({ error: 'This pass has already expired.' }, 410, cors);
+  return json({ token: await signPass({ pid, exp }, env.PASS_SECRET), exp }, 200, cors);
+}
+
+async function passVerify(body, env, cors) {
+  const data = env.PASS_SECRET ? await verifyPass(String(body.token || ''), env.PASS_SECRET) : null;
+  if (!data || data.exp < Date.now()) return json({ valid: false }, 200, cors);
+  return json({ valid: true, exp: data.exp }, 200, cors);
+}
+
+const b64u = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const fromB64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+async function hmac(secret, text) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return b64u(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(text)));
+}
+export async function signPass(payload, secret) {
+  const body = b64u(new TextEncoder().encode(JSON.stringify(payload)));
+  return `${body}.${await hmac(secret, body)}`;
+}
+export async function verifyPass(token, secret) {
+  const [body, sig] = token.split('.');
+  if (!body || !sig) return null;
+  const expected = await hmac(secret, body);
+  if (expected.length !== sig.length) return null;
+  let diff = 0; for (let i = 0; i < sig.length; i++) diff |= sig.charCodeAt(i) ^ expected.charCodeAt(i);
+  if (diff) return null;
+  try { return JSON.parse(new TextDecoder().decode(fromB64u(body))); } catch { return null; }
+}
+
 // ---------------- online voice (Gemini TTS, 100+ languages incl. Hindi) ----------------
 
 const TTS_VOICES = ['Kore', 'Puck', 'Charon', 'Aoede', 'Fenrir', 'Leda', 'Orus', 'Zephyr'];
@@ -118,6 +214,7 @@ const FORMAT_RULES = {
   versus: 'A vs B. Use TWO characters in most scenes (left = option A, right = option B). Compare fairly, end with a verdict.',
   myth: 'MYTH vs FACT. Bust 2-3 common myths, each with a short correct fact. Use facepalm / cross / check props.',
   top5: 'TOP 5 COUNTDOWN. Hook, then items #5 down to #1 (onScreenText "#5" ... "#1"), then a short payoff.',
+  quiz: 'QUIZ. Hook, then 3-4 scenes that each have an "interactive" quiz (4 options, one correct, seconds 5). The narration reads the question but NEVER says the answer; the FOLLOWING scene\'s narration reveals and explains it in one line before asking the next. End with a score-yourself payoff and a follow call.',
 };
 
 function systemPrompt(language) {
@@ -134,7 +231,9 @@ Schema:
       "characters": [ { "pose": one of ${JSON.stringify(POSES)}, "expression": one of ${JSON.stringify(EXPRESSIONS)}, "side": "left"|"center"|"right" } ] — 1 or 2 stick figures; use 2 for dialogue, comparisons or contrast,
       "prop": one of ${JSON.stringify(PROPS)},
       "camera": one of ${JSON.stringify(CAMERAS)},
-      "sfx": one of ${JSON.stringify(SFX)}
+      "sfx": one of ${JSON.stringify(SFX)},
+      "bubble": optional speech-bubble text, max 6 words, said by the first character (use in at most 2 scenes),
+      "interactive": optional {"kind": "quiz" | "poll", "question": string (max 60 chars), "options": 2-4 short strings, "answer": index of the correct option (quiz only), "seconds": 5}
     }
   ]
 }
@@ -144,6 +243,7 @@ Rules:
 - Middle scenes tell a mini story with a stickman protagonist and deliver 2-4 concrete, correct facts or steps.
 - Last scene is the PAYOFF: a satisfying takeaway plus a short call to follow.
 - Pick poses, expressions and props that literally act out the narration. Vary them between scenes.
+- Outside the QUIZ format, add at most one "interactive" (a poll fits A vs B; a quiz fits myth/fact). Never invent quiz facts you are unsure of.
 - Use "shake" only for dramatic moments. Use sfx sparingly (about half the scenes "none").
 - Plain, simple words. No emojis. No hashtags. Never invent statistics; if unsure, stay general.
 - If the topic asks for hateful, sexual, violent-instructional or otherwise harmful content, return exactly {"error":"unsafe"} instead.
@@ -283,7 +383,16 @@ export function sanitizeScene(s = {}) {
     prop: oneOf(s.prop, PROPS, 'none'),
     camera: oneOf(s.camera, CAMERAS, 'static'),
     sfx: oneOf(s.sfx, SFX, 'none'),
+    ...(s.bubble ? { bubble: clip(s.bubble, 60) } : {}),
+    ...(sanitizeInteractive(s.interactive) ? { interactive: sanitizeInteractive(s.interactive) } : {}),
   };
+}
+
+function sanitizeInteractive(it) {
+  if (!it || !['quiz', 'poll'].includes(it.kind)) return null;
+  const options = (Array.isArray(it.options) ? it.options : []).map((o) => clip(String(o), 32)).filter(Boolean).slice(0, 4);
+  if (options.length < 2) return null;
+  return { kind: it.kind, question: clip(it.question, 80), options, answer: it.kind === 'quiz' ? Math.max(0, Math.min(options.length - 1, Math.round(+it.answer || 0))) : null, seconds: [3, 5, 7].includes(+it.seconds) ? +it.seconds : 5 };
 }
 
 export function sanitizeProject(d = {}, maxScenes = 18) {

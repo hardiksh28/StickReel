@@ -51,7 +51,7 @@ export default defineConfig(({ mode }) => {
     build: {
       target: 'es2022',
       rollupOptions: {
-        input: { main: resolve(__dirname, 'index.html'), app: resolve(__dirname, 'app.html') },
+        input: { main: resolve(__dirname, 'index.html'), app: resolve(__dirname, 'app.html'), pricing: resolve(__dirname, 'pricing.html'), watch: resolve(__dirname, 'watch.html') },
       },
     },
     worker: { format: 'es' },

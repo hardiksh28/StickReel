@@ -117,7 +117,7 @@ function drawTitle(ctx, text, local, L, theme, accent, first) {
   ctx.restore();
 }
 
-export function renderFrame(ctx, project, timeline, t) {
+export function renderFrame(ctx, project, timeline, t, opts = {}) {
   const L = layoutFor(project);
   const theme = THEME_DEFS[project.theme] || THEME_DEFS.chalkboard;
   const hue = topicHue(project.topic || project.title);
@@ -137,8 +137,10 @@ export function renderFrame(ctx, project, timeline, t) {
 
   // characters (slightly smaller and further apart when two share the frame)
   const duo = s.characters.length > 1;
-  const kChar = duo ? L.k * 0.86 : L.k;
-  const sideX = duo ? { left: L.W * (L.vertical ? 0.26 : 0.3), center: L.W * 0.5, right: L.W * (L.vertical ? 0.74 : 0.7) } : L.sideX;
+  const quiz = !!s.interactive;
+  const kChar = quiz ? L.k * 0.6 : duo ? L.k * 0.86 : L.k;
+  const sideX = quiz ? quizCharX(L, duo) : duo ? { left: L.W * (L.vertical ? 0.26 : 0.3), center: L.W * 0.5, right: L.W * (L.vertical ? 0.74 : 0.7) } : L.sideX;
+  let mainPts = null;
   const inks = [theme.ink, theme.secondInk(hue)];
   const mouth = isSpeaking(seg, t);
   s.characters.forEach((c, i) => {
@@ -148,15 +150,16 @@ export function renderFrame(ctx, project, timeline, t) {
     if (pc && local < 0.35) p = blendPose(getPose(pc.pose, t - prev.start), p, easeInOut(local / 0.35));
     const prevX = pc ? L.sideX[pc.side] : sideX[c.side];
     const x = local < 0.45 ? prevX + (sideX[c.side] - prevX) * easeInOut(local / 0.45) : sideX[c.side];
-    drawStickman(ctx, {
+    const pts = drawStickman(ctx, {
       x, groundY: L.groundY, scale: kChar, pose: p, expression: c.expression,
       mouth: i === 0 ? mouth : 0, ink: c.color || project.cast?.[i]?.color || inks[i % 2], accent, t, style: theme.style, seed: i * 101,
       accessory: project.cast?.[i]?.accessory,
     });
+    if (i === 0) mainPts = pts;
   });
 
-  // prop floats beside the main character, pops in
-  if (s.prop !== 'none') {
+  // prop floats beside the main character, pops in (hidden while answer cards are up)
+  if (s.prop !== 'none' && !quiz) {
     const main = s.characters[0];
     const side = main.side === 'right' ? -1 : 1;
     const baseX = s.characters.length > 1 ? L.W / 2 : L.sideX[main.side] + side * L.W * 0.25;
@@ -167,7 +170,9 @@ export function renderFrame(ctx, project, timeline, t) {
   }
   ctx.restore();
 
-  drawTitle(ctx, s.onScreenText, local, L, theme, accent, seg.index === 0);
+  if (s.bubble && mainPts) drawBubble(ctx, s.bubble, mainPts.head, L, theme, local, kChar);
+  if (quiz) drawInteractive(ctx, seg, t, L, theme, accent, opts.picks?.[seg.index]);
+  drawTitle(ctx, quiz && s.interactive.question ? s.interactive.question : s.onScreenText, local, L, theme, accent, seg.index === 0);
   if (project.captions) drawCaptions(ctx, seg, t, L, theme, accent);
 
   // scene wipe transition
@@ -200,4 +205,112 @@ export async function ensureFonts() {
     document.fonts.load(`700 40px Kalam`, 'Abc'),
     document.fonts.load(`700 40px Kalam`, 'नमस्ते'),
   ]).catch(() => {});
+}
+
+
+// ---------------------------------------------------------------- interactive overlays
+function quizCharX(L, duo) {
+  const x = L.vertical ? 0.17 : 0.2;
+  return duo ? { left: L.W * (x - 0.06), center: L.W * x, right: L.W * (x + 0.08) } : { left: L.W * x, center: L.W * x, right: L.W * x };
+}
+
+/** Answer-card rectangles in video pixels. Exported so the web player can hit-test taps. */
+export function quizCards(project, n) {
+  const L = layoutFor(project);
+  const x = L.W * (L.vertical ? 0.36 : 0.42), w = L.W * (L.vertical ? 0.58 : 0.5);
+  const top = L.H * (L.vertical ? 0.34 : 0.3), h = L.H * (L.vertical ? 0.072 : 0.12), gap = L.H * (L.vertical ? 0.022 : 0.035);
+  return Array.from({ length: n }, (_, i) => ({ x, y: top + i * (h + gap), w, h }));
+}
+
+function drawInteractive(ctx, seg, t, L, theme, accent, pick) {
+  const it = seg.scene.interactive;
+  const cards = quizCards({ aspect: L.H > L.W ? '9:16' : L.H === L.W ? '1:1' : '16:9' }, it.options.length);
+  const appear = clamp01((t - (seg.speechStart + 0.2)) / 0.4);
+  if (appear <= 0) return;
+  const revealed = it.kind === 'quiz' && seg.qReveal != null && t >= seg.qReveal;
+  const size = Math.round(cards[0].h * 0.42);
+  const letters = ['A', 'B', 'C', 'D'];
+  cards.forEach((c, i) => {
+    const pop = easeOutBack(clamp01((t - (seg.speechStart + 0.2 + i * 0.12)) / 0.35));
+    if (pop <= 0) return;
+    const correct = revealed && i === it.answer;
+    const dim = revealed && i !== it.answer;
+    ctx.save();
+    ctx.translate(c.x + c.w / 2, c.y + c.h / 2); ctx.scale(pop, pop); ctx.translate(-c.w / 2, -c.h / 2);
+    ctx.globalAlpha = dim ? 0.35 : 1;
+    ctx.fillStyle = correct ? '#1f9d55' : theme.captionBg;
+    ctx.strokeStyle = correct ? '#1f9d55' : pick === i ? accent : theme.ink;
+    ctx.lineWidth = Math.max(3, c.h * (pick === i ? 0.08 : 0.04));
+    ctx.beginPath(); ctx.roundRect(0, 0, c.w, c.h, c.h * 0.28); ctx.fill(); ctx.stroke();
+    // letter badge
+    ctx.fillStyle = correct ? '#ffffff' : accent;
+    ctx.beginPath(); ctx.arc(c.h * 0.5, c.h / 2, c.h * 0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = correct ? '#1f9d55' : '#14161c';
+    ctx.font = `700 ${size}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(correct ? '✓' : letters[i], c.h * 0.5, c.h / 2 + size * 0.05);
+    // option text
+    ctx.fillStyle = correct ? '#ffffff' : theme.textColor; ctx.textAlign = 'left';
+    let fs = size; ctx.font = `700 ${fs}px ${FONT}`;
+    while (ctx.measureText(it.options[i]).width > c.w - c.h * 1.15 && fs > 12) { fs -= 2; ctx.font = `700 ${fs}px ${FONT}`; }
+    ctx.fillText(it.options[i], c.h * 0.95, c.h / 2 + fs * 0.05);
+    if (pick === i) {
+      ctx.font = `700 ${Math.round(size * 0.55)}px ${FONT}`; ctx.textAlign = 'right'; ctx.fillStyle = correct ? '#fff' : accent;
+      ctx.fillText(revealed ? (correct ? 'You got it!' : 'Your pick') : 'Your pick', c.w - c.h * 0.3, c.h / 2);
+    }
+    ctx.restore();
+  });
+
+  const last = cards.at(-1);
+  if (it.kind === 'quiz' && seg.qReveal != null) {
+    // countdown ring under the cards' left edge, near the stickman
+    const cx = L.W * (L.vertical ? 0.17 : 0.2), cy = L.H * (L.vertical ? 0.4 : 0.36), r = L.W * (L.vertical ? 0.075 : 0.045);
+    const total = seg.qReveal - seg.qStart, left = Math.max(0, seg.qReveal - t);
+    if (t >= seg.qStart && !revealed) {
+      ctx.save();
+      ctx.lineWidth = r * 0.22; ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(127,127,127,0.3)'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = accent; ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (left / total)); ctx.stroke();
+      ctx.fillStyle = theme.textColor; ctx.font = `700 ${Math.round(r * 1.1)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(Math.ceil(left)), cx, cy + r * 0.05);
+      ctx.restore();
+    }
+    const label = revealed ? 'Did you get it right?' : t >= seg.qStart ? 'Pause and pick one!' : '';
+    if (label) drawNote(ctx, label, last.x + last.w / 2, last.y + last.h * 1.6, Math.round(size * 0.8), theme, accent);
+  } else if (it.kind === 'poll') {
+    if (t >= seg.qStart) drawNote(ctx, 'Comment your pick below', last.x + last.w / 2, last.y + last.h * 1.6, Math.round(size * 0.85), theme, accent, true);
+  }
+}
+
+function drawNote(ctx, text, x, y, size, theme, accent, arrow = false) {
+  ctx.save();
+  ctx.font = `700 ${size}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = accent;
+  ctx.fillText(text, x, y);
+  if (arrow) {
+    const w = ctx.measureText(text).width;
+    ctx.strokeStyle = accent; ctx.lineWidth = size * 0.12; ctx.lineCap = 'round';
+    const ax = x + w / 2 + size * 0.6;
+    ctx.beginPath(); ctx.moveTo(ax, y - size * 0.4); ctx.lineTo(ax, y + size * 0.6); ctx.moveTo(ax - size * 0.3, y + size * 0.3); ctx.lineTo(ax, y + size * 0.6); ctx.lineTo(ax + size * 0.3, y + size * 0.3); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawBubble(ctx, text, head, L, theme, local, k) {
+  const pop = easeOutBack(clamp01((local - 0.3) / 0.3));
+  if (pop <= 0) return;
+  const size = Math.round(L.W * (L.vertical ? 0.048 : 0.028));
+  ctx.save();
+  ctx.font = `700 ${size}px ${FONT}`;
+  const lines = wrapLines(ctx, text, L.W * 0.42);
+  const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + size * 1.2;
+  const h = lines.length * size * 1.2 + size * 0.8;
+  const bx = Math.max(10, Math.min(L.W - w - 10, head[0] + 40 * k)), by = head[1] - 60 * k - h;
+  ctx.translate(head[0] + 30 * k, head[1] - 50 * k); ctx.scale(pop, pop); ctx.translate(-(head[0] + 30 * k), -(head[1] - 50 * k));
+  ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#14161c'; ctx.lineWidth = Math.max(3, size * 0.1);
+  ctx.beginPath(); ctx.roundRect(bx, by, w, h, size * 0.6); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(bx + Math.min(w * 0.3, 40), by + h - 1); ctx.lineTo(head[0] + 20 * k, head[1] - 40 * k); ctx.lineTo(bx + Math.min(w * 0.3, 40) + size, by + h - 1); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(bx + Math.min(w * 0.3, 40), by + h); ctx.lineTo(head[0] + 20 * k, head[1] - 40 * k); ctx.lineTo(bx + Math.min(w * 0.3, 40) + size, by + h); ctx.stroke();
+  ctx.fillStyle = '#14161c'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  lines.forEach((l, i) => ctx.fillText(l, bx + size * 0.6, by + size * 0.4 + size * 0.6 + i * size * 1.2));
+  ctx.restore();
 }

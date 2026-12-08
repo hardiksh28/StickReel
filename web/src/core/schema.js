@@ -26,6 +26,7 @@ export const FORMATS = {
   versus: { label: 'A vs B', hint: 'Two stickmen compare two options' },
   myth: { label: 'Myth vs fact', hint: 'Bust common misconceptions' },
   top5: { label: 'Top 5', hint: 'A countdown of five quick points' },
+  quiz: { label: 'Quiz', hint: 'Viewers guess the answer before a countdown ends' },
 };
 export const CAPTION_POSITIONS = ['bottom', 'middle'];
 export const CAPTION_SIZES = ['s', 'm', 'l'];
@@ -70,6 +71,35 @@ export function normalizeScene(s = {}, i = 0) {
     prop: pick(s.prop, PROPS, 'none'),
     camera: pick(s.camera, CAMERAS, i === 0 ? 'zoom-in' : 'static'),
     sfx: pick(s.sfx, SFX, 'none'),
+    ...(normalizeVO(s.vo) ? { vo: normalizeVO(s.vo) } : {}),
+    ...(normalizeInteractive(s.interactive) ? { interactive: normalizeInteractive(s.interactive) } : {}),
+    bubble: str(s.bubble, 60),
+  };
+}
+
+const num = (v) => (Number.isFinite(+v) ? +v : null);
+/** Timing of a scene inside an uploaded voiceover (seconds). */
+function normalizeVO(vo) {
+  if (!vo || num(vo.start) == null || num(vo.end) == null || +vo.end <= +vo.start) return null;
+  const words = Array.isArray(vo.words)
+    ? vo.words.slice(0, 300).filter((w) => w && typeof w.word === 'string' && num(w.start) != null && num(w.end) != null)
+      .map((w) => ({ word: w.word.slice(0, 40), start: +w.start, end: +w.end }))
+    : null;
+  return { start: +vo.start, end: +vo.end, words: words?.length ? words : null, text: str(vo.text, 400) };
+}
+
+export const INTERACTIVE_KINDS = ['none', 'quiz', 'poll'];
+/** Quiz: question + options + answer, with a countdown. Poll: "A or B? Comment below". */
+function normalizeInteractive(it) {
+  if (!it || !INTERACTIVE_KINDS.includes(it.kind) || it.kind === 'none') return null;
+  const options = (Array.isArray(it.options) ? it.options : []).map((o) => str(o, 32)).filter(Boolean).slice(0, 4);
+  if (options.length < 2) return null;
+  return {
+    kind: it.kind,
+    question: str(it.question, 80),
+    options,
+    answer: it.kind === 'quiz' ? Math.max(0, Math.min(options.length - 1, Math.round(+it.answer || 0))) : null,
+    seconds: [3, 5, 7].includes(+it.seconds) ? +it.seconds : 5,
   };
 }
 
@@ -99,7 +129,9 @@ export function normalizeProject(p = {}) {
     music: p.music !== false,
     captions: p.captions !== false,
     watermark: p.watermark !== false,
+    watermarkWithPass: p.watermarkWithPass === true,
     progress: p.progress !== false,
+    voiceover: p.voiceover && typeof p.voiceover.id === 'string' && num(p.voiceover.duration) ? { id: p.voiceover.id.slice(0, 60), name: str(p.voiceover.name, 80), duration: +p.voiceover.duration } : null,
     scenes: scenes.length ? scenes : [normalizeScene({ narration: 'Hello!' })],
     createdAt: p.createdAt || Date.now(),
     updatedAt: Date.now(),

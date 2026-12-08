@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Pricing: free, or a $2 Week Pass · StickReel</title>
+  <meta name="description" content="StickReel is free. A $2 Week Pass removes the watermark from every video you export for 7 days. One-time payment, no subscription." />
+  <link rel="canonical" href="https://stick-reel-khaki.vercel.app/pricing.html" />
+  <meta property="og:title" content="StickReel pricing: free, or $2 for a week without watermarks" />
+  <meta property="og:image" content="https://stick-reel-khaki.vercel.app/og.png" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="theme-color" content="#1d3fbf" />
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"Product","name":"StickReel Week Pass","description":"7 days of watermark-free stickman video exports.","brand":{"@type":"Brand","name":"StickReel"},"offers":{"@type":"Offer","price":"2.00","priceCurrency":"USD","availability":"https://schema.org/InStock"}}
+  </script>
+</head>
+<body class="landing pricing-page">
+  <header class="nav">
+    <a class="brand" href="/" aria-label="StickReel home"><img src="/favicon.svg" alt="" width="32" height="32" /><span class="hand">StickReel</span></a>
+    <nav aria-label="Main"><a href="/#how">How it works</a><a href="/guides/">Guides</a><a class="btn primary sm" href="/app.html">Open the studio</a></nav>
+  </header>
+  <main>
+    <section class="pricing" aria-labelledby="pricing-title">
+      <h1 id="pricing-title" class="hand section-title">Free to make. $2 to go clean.</h1>
+      <p class="section-sub">Everything in StickReel is free. If you want videos without the "made with StickReel" tag, get a Week Pass.</p>
+      <div id="pass-status" class="pass-status" role="status" aria-live="polite" hidden></div>
+      <div class="plans">
+        <article class="plan">
+          <h2>Free</h2>
+          <p class="price"><span class="amount">$0</span></p>
+          <ul>
+            <li>Unlimited videos and exports</li>
+            <li>AI scripts, all formats and styles</li>
+            <li>On-device and online voices</li>
+            <li>Upload your own voiceover</li>
+            <li>Quiz, poll and speech bubbles</li>
+            <li>Small "made with StickReel" tag on exports</li>
+          </ul>
+          <a class="btn block" href="/app.html">Start free</a>
+        </article>
+        <article class="plan featured">
+          <h2>Week Pass</h2>
+          <p class="price"><span class="amount" id="price">$2</span><span class="per">one time, 7 days</span></p>
+          <ul>
+            <li><strong>No watermark</strong> on every export for 7 days</li>
+            <li>Everything in Free</li>
+            <li>No subscription and nothing renews</li>
+            <li>Works on this browser right after paying</li>
+          </ul>
+          <form id="buy" class="buy">
+            <label for="buy-email" class="tiny">Email for your receipt (optional)</label>
+            <input id="buy-email" type="email" autocomplete="email" placeholder="you@example.com" />
+            <button id="buy-btn" class="btn primary big block" type="submit">Get the Week Pass</button>
+            <p id="buy-note" class="tiny muted">Secure checkout by Dodo Payments. Cards, UPI and more, depending on your country.</p>
+          </form>
+        </article>
+      </div>
+      <form id="restore" class="restore">
+        <label for="restore-id"><strong>Already paid?</strong> Paste the payment ID from your Dodo receipt to use your pass in this browser.</label>
+        <div class="row-inline"><input id="restore-id" placeholder="pay_..." autocomplete="off" /><button class="btn" type="submit">Restore pass</button></div>
+      </form>
+    </section>
+    <section class="faq" aria-labelledby="pfaq">
+      <h2 id="pfaq" class="hand section-title">Pass questions</h2>
+      <details><summary>When does the week start?</summary><p>The moment your payment goes through. The pass ends exactly 7 days later.</p></details>
+      <details><summary>Does it renew automatically?</summary><p>No. It's a one-time payment. Buy another week whenever you need it.</p></details>
+      <details><summary>I paid on another device. How do I use it here?</summary><p>The pass is saved in the browser you paid with. On another device or browser, open this page and paste the payment ID from your Dodo receipt into "Restore pass". It ends at the same time as the original.</p></details>
+      <details><summary>Can I get a refund?</summary><p>If the pass didn't work for you, write to us within 7 days with your payment ID.</p></details>
+    </section>
+  </main>
+  <footer class="foot">
+    <a class="brand" href="/"><img src="/favicon.svg" alt="" width="24" height="24" /><span class="hand">StickReel</span></a>
+    <nav aria-label="Footer"><a href="/app.html">Studio</a><a href="/guides/">Guides</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a></nav>
+  </footer>
+  <script type="module" src="/src/pricing.js"></script>
+</body>
+</html>

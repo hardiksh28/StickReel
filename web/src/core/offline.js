@@ -25,6 +25,13 @@ const HI = [
 
 
 const FORMAT_BANKS = {
+  quiz: [
+    { n: 'Think you know {t}? Let\'s find out!', p: 'point', e: 'happy', prop: 'question', txt: 'Quiz time!', sfx: 'pop', cam: 'zoom-in' },
+    { n: 'Question one. Which of these is true?', p: 'think', e: 'thinking', prop: 'none', txt: 'Q1', sfx: 'none', quiz: { question: 'Which is true?', options: ['It is very old', 'It was invented last year', 'Nobody uses it', 'It is illegal'], answer: 0 } },
+    { n: 'It is very old! Question two. How fast can you learn the basics?', p: 'think', e: 'thinking', prop: 'none', txt: 'Q2', sfx: 'none', quiz: { question: 'How fast can you learn it?', options: ['Ten years', 'A few days', 'Never', 'One second'], answer: 1 } },
+    { n: 'A few days is enough to start. Last one. Who can learn it?', p: 'think', e: 'thinking', prop: 'none', txt: 'Q3', sfx: 'none', quiz: { question: 'Who can learn it?', options: ['Only experts', 'Only kids', 'Anyone', 'Nobody'], answer: 2 } },
+    { n: 'Anyone can! How many did you get right? Follow for more quizzes!', p: 'celebrate', e: 'happy', prop: 'trophy', txt: 'Score?', sfx: 'ding', cam: 'zoom-out' },
+  ],
   story: [
     { n: 'This is the story of Sam and {t}.', p: 'wave', e: 'happy', prop: 'book', txt: 'Story time', sfx: 'pop', cam: 'zoom-in' },
     { n: 'Sam ignored it at first. Big mistake.', p: 'shrug', e: 'neutral', prop: 'none', txt: 'Day one', sfx: 'none' },
@@ -79,6 +86,7 @@ export function offlineScript({ topic, length = 30, language = 'en', ...rest }) 
       onScreenText: fill(b.txt).slice(0, 40),
       characters: b.two ? [{ pose: b.two[0], expression: b.e, side: 'left' }, { pose: b.two[1], expression: 'neutral', side: 'right' }] : [{ pose: b.p, expression: b.e, side: 'center' }],
       prop: b.prop,
+      ...(b.quiz ? { interactive: { kind: 'quiz', seconds: 5, ...b.quiz } } : {}),
       camera: b.cam || 'static',
       sfx: b.sfx,
     })),

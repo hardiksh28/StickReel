@@ -1,12 +1,51 @@
 // Turns a project + voice clips into an absolute timeline the renderer and mixer share.
 import { speak, wordTimings } from './tts.js';
+import { getAudio } from '../store/db.js';
 
 const LEAD_IN = 0.25;   // silence before first line
 const GAP = 0.35;       // breathing room between scenes
 const TAIL = 0.8;       // hold on last frame
 const WPS = { en: 2.6, hi: 2.2 }; // words/sec when there is no voice
 
+/** Extra time an interactive scene needs after its narration: countdown, then the reveal. */
+export function quizTiming(scene, speechEnd) {
+  const it = scene.interactive;
+  if (!it) return { extra: 0, marks: {} };
+  if (it.kind === 'poll') return { extra: 2.6, marks: { qStart: speechEnd + 0.1, qReveal: null } };
+  const qStart = speechEnd + 0.2;
+  return { extra: 0.2 + it.seconds + 1.8, marks: { qStart, qReveal: qStart + it.seconds } };
+}
+
+/** Voiceover projects: the uploaded audio is the clock. Scenes and caption words are locked to it. */
+function voiceoverSegments(project, duration) {
+  const sc = project.scenes;
+  const starts = sc.map((s, i) => (i === 0 ? 0 : Math.max(sc[i - 1].vo?.end ?? 0, (s.vo?.start ?? 0) - 0.15)));
+  return sc.map((s, i) => {
+    const vo = s.vo || { start: starts[i], end: starts[i] + 2 };
+    const edited = s.narration.trim() !== (vo.text || '').trim();
+    const words = !edited && vo.words?.length ? vo.words : wordTimings(s.narration, vo.start, Math.max(0.3, vo.end - vo.start));
+    const end = i < sc.length - 1 ? starts[i + 1] : Math.max(vo.end, duration) + TAIL;
+    // The audio can't stretch, so an interactive overlay fits inside the scene's own time.
+    let marks = {};
+    if (s.interactive) {
+      const room = Math.max(1.5, end - vo.start - 0.5);
+      marks = s.interactive.kind === 'quiz' ? { qStart: vo.start + 0.3, qReveal: vo.start + 0.3 + Math.min(s.interactive.seconds, room * 0.7) } : { qStart: vo.start + 0.3, qReveal: null };
+    }
+    return { ...marks, index: i, scene: s, start: starts[i], end, speechStart: vo.start, speechEnd: vo.end, clip: null, words };
+  });
+}
+
 export async function buildTimeline(project, { onProgress } = {}) {
+  if (project.voiceover) {
+    onProgress?.(0.2, 'Loading your voiceover');
+    const blob = await getAudio(project.voiceover.id);
+    if (!blob) throw new Error('The uploaded voiceover is missing from this browser. Upload it again from the Script step.');
+    const ctx = new OfflineAudioContext(1, 1, 48000);
+    const buf = await ctx.decodeAudioData(await blob.arrayBuffer());
+    const scenes = voiceoverSegments(project, buf.duration);
+    onProgress?.(1, 'Timeline ready');
+    return { scenes, duration: scenes.at(-1).end, voiceover: { samples: buf.getChannelData(0), sampleRate: buf.sampleRate } };
+  }
   const scenes = [];
   let t = LEAD_IN;
   // Fetch voices with limited parallelism (online voices are network-bound; on-device ones queue in the worker).
@@ -21,7 +60,7 @@ export async function buildTimeline(project, { onProgress } = {}) {
       onProgress?.(++done / n, `Voicing scene ${done} of ${n}`);
     }
   };
-  if (project.voice && project.voice !== 'none') await Promise.all([worker(), worker(), worker()]);
+  if (project.voice && project.voice !== 'none' && project.voice !== 'upload') await Promise.all([worker(), worker(), worker()]);
   if (failed) onProgress?.(1, `${failed} scene(s) couldn't be voiced and will be silent`);
   for (let i = 0; i < n; i++) {
     const s = project.scenes[i];
@@ -30,12 +69,14 @@ export async function buildTimeline(project, { onProgress } = {}) {
     const speech = clip ? clip.samples.length / clip.sampleRate : Math.max(1.6, words / (WPS[project.language] || 2.6));
     const start = i === 0 ? 0 : t - GAP / 2;
     const speechStart = t;
-    const end = speechStart + speech + GAP / 2 + (i === project.scenes.length - 1 ? TAIL : 0);
+    const q = quizTiming(s, speechStart + speech);
+    const end = speechStart + speech + q.extra + GAP / 2 + (i === project.scenes.length - 1 ? TAIL : 0);
     scenes.push({
+      ...q.marks,
       index: i, scene: s, start, end, speechStart, speechEnd: speechStart + speech,
       clip, words: wordTimings(s.narration, speechStart, speech),
     });
-    t = speechStart + speech + GAP;
+    t = speechStart + speech + q.extra + GAP;
   }
   onProgress?.(1, 'Timeline ready');
   return { scenes, duration: scenes[scenes.length - 1].end };
@@ -43,14 +84,19 @@ export async function buildTimeline(project, { onProgress } = {}) {
 
 /** Instant, voice-less timeline for thumbnails and live editing previews. */
 export function estimateTimeline(project) {
+  if (project.voiceover && project.scenes.every((x) => x.vo)) {
+    const scenes = voiceoverSegments(project, project.voiceover.duration);
+    return { scenes, duration: scenes.at(-1).end };
+  }
   const scenes = []; let t = LEAD_IN;
   project.scenes.forEach((s, i) => {
     const words = s.narration.split(/\s+/).filter(Boolean).length;
     const speech = Math.max(1.6, words / (WPS[project.language] || 2.6));
     const start = i === 0 ? 0 : t - GAP / 2;
-    const end = t + speech + GAP / 2 + (i === project.scenes.length - 1 ? TAIL : 0);
-    scenes.push({ index: i, scene: s, start, end, speechStart: t, speechEnd: t + speech, clip: null, words: wordTimings(s.narration, t, speech) });
-    t += speech + GAP;
+    const q = quizTiming(s, t + speech);
+    const end = t + speech + q.extra + GAP / 2 + (i === project.scenes.length - 1 ? TAIL : 0);
+    scenes.push({ ...q.marks, index: i, scene: s, start, end, speechStart: t, speechEnd: t + speech, clip: null, words: wordTimings(s.narration, t, speech) });
+    t += speech + q.extra + GAP;
   });
   return { scenes, duration: scenes[scenes.length - 1].end };
 }

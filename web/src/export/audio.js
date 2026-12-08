@@ -46,6 +46,12 @@ const SFX = {
   },
 };
 
+function tick(ctx, out, t) {
+  const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'square'; o.frequency.value = 1800;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+  o.connect(g).connect(out); o.start(t); o.stop(t + 0.06);
+}
+
 function music(ctx, out, duration, seedHue) {
   const bpm = 92, beat = 60 / bpm, bar = beat * 4;
   const root = 220 * Math.pow(2, ((seedHue % 7) - 3) / 12);
@@ -85,11 +91,21 @@ export async function mixAudio(project, timeline, hue = 0) {
   const sfxBus = ctx.createGain(); sfxBus.gain.value = 0.6; sfxBus.connect(master);
   const musicBus = ctx.createGain(); musicBus.connect(master);
 
-  const hasVoice = timeline.scenes.some((s) => s.clip);
+  const hasVoice = timeline.scenes.some((s) => s.clip) || !!timeline.voiceover;
+  if (timeline.voiceover) { // one continuous uploaded track, starting at 0
+    const vo = timeline.voiceover;
+    const b = ctx.createBuffer(1, vo.samples.length, vo.sampleRate);
+    b.copyToChannel(vo.samples, 0);
+    const src = ctx.createBufferSource(); src.buffer = b; src.connect(voiceBus); src.start(0);
+  }
   const musicLevel = hasVoice ? 0.55 : 1.0;
   musicBus.gain.setValueAtTime(musicLevel, 0);
 
   for (const seg of timeline.scenes) {
+    if (timeline.voiceover && seg.speechEnd > seg.speechStart) { // duck music under each spoken line
+      musicBus.gain.setTargetAtTime(0.55 * 0.45, Math.max(0, seg.speechStart - 0.1), 0.08);
+      musicBus.gain.setTargetAtTime(0.55, seg.speechEnd + 0.05, 0.2);
+    }
     if (seg.clip) {
       const b = ctx.createBuffer(1, seg.clip.samples.length, seg.clip.sampleRate);
       b.copyToChannel(seg.clip.samples, 0);
@@ -98,6 +114,10 @@ export async function mixAudio(project, timeline, hue = 0) {
       musicBus.gain.setTargetAtTime(musicLevel * 0.45, seg.speechStart - 0.1, 0.08);
       musicBus.gain.setTargetAtTime(musicLevel, seg.speechEnd + 0.05, 0.2);
     }
+    if (seg.qReveal != null) { // countdown ticks, then a ding on the reveal
+      for (let tt = Math.ceil(seg.qStart); tt < seg.qReveal - 0.05; tt += 1) tick(ctx, sfxBus, tt);
+      SFX.ding(ctx, sfxBus, seg.qReveal);
+    } else if (seg.qStart != null) SFX.pop(ctx, sfxBus, seg.qStart);
     if (seg.scene.sfx !== 'none' && SFX[seg.scene.sfx]) SFX[seg.scene.sfx](ctx, sfxBus, Math.max(0, seg.start + 0.05));
     else if (seg.index > 0) SFX.whoosh(ctx, sfxBus, seg.start); // soft whoosh on every cut
   }

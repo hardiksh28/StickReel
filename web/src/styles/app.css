@@ -170,3 +170,16 @@ details.more[open] summary { margin-bottom: 12px; }
   .actions .btn.big { width: 100%; }
   .player.tall { height: auto; width: min(100%, 360px); }
 }
+.pass-hint { margin: 8px 0 0; padding: 8px 10px; border-left: 3px solid var(--highlight); background: #fffbe0; border-radius: 0 6px 6px 0; }
+.pass-hint.ok { border-left-color: var(--ok); background: #effaf3; }
+.drop { display: grid; gap: 6px; margin-top: 26px; padding: 18px 20px; border: 2px dashed var(--rule); border-radius: var(--r-lg); background: rgba(255, 255, 255, 0.7); cursor: pointer; }
+.drop:hover, .drop.over { border-color: var(--ink); background: #f1f5ff; }
+.drop.busy { cursor: progress; border-style: solid; border-color: var(--ink); }
+.drop strong { color: var(--ink); font-size: 17px; }
+.drop:focus-within { outline: 3px solid var(--highlight); }
+details.interactive { margin-top: 10px; border: 1.5px dashed var(--rule); border-radius: var(--r-md); padding: 8px 12px; }
+details.interactive[open] { border-style: solid; }
+details.interactive summary { cursor: pointer; font-weight: 700; font-size: 14px; color: var(--ink); }
+.vo-panel { margin-top: 16px; display: grid; gap: 6px; }
+.vo-panel p { margin: 0; overflow-wrap: anywhere; }
+.share-box { display: grid; gap: 6px; margin-bottom: 14px; }

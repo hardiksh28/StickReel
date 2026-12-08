@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { parseJSON, sanitizeProject } from '../src/index.js';
+import worker, { parseJSON, sanitizeProject, signPass, verifyPass } from '../src/index.js';
 
 test('parseJSON handles fences and junk', () => {
   assert.deepEqual(parseJSON('```json\n{"a":1}\n```'), { a: 1 });
@@ -98,4 +98,60 @@ test('Gemini: retries without thinkingConfig on HTTP 400, then falls back to Fla
     assert.equal(data.provider, 'geminilite');
     assert.deepEqual(calls.map((c) => [c.url.includes('lite'), c.thinking]), [[false, true], [false, false], [true, false]]);
   } finally { globalThis.fetch = realFetch; }
+});
+
+const call = (path, body, env, ip) => worker.fetch(new Request(`https://x${path}`, { method: 'POST', headers: { 'x-forwarded-for': ip }, body: JSON.stringify(body) }), env, { waitUntil() {} });
+const PAY_ENV = { DODO_API_KEY: 'sk', DODO_PRODUCT_ID: 'pdt_1', PASS_SECRET: 'secret-123' };
+
+test('pass tokens: sign/verify and tamper detection', async () => {
+  const t = await signPass({ pid: 'pay_1', exp: Date.now() + 1000 }, 's');
+  assert.equal((await verifyPass(t, 's')).pid, 'pay_1');
+  assert.equal(await verifyPass(t, 'other'), null);
+  const [b, sig] = t.split('.');
+  assert.equal(await verifyPass(`${b}x.${sig}`, 's'), null);
+});
+
+test('pass checkout: 503 until configured, then returns Dodo checkout URL', async () => {
+  assert.equal((await call('/api/pass/checkout', {}, {}, '3.3.3.1')).status, 503);
+  const realFetch = globalThis.fetch; let sent;
+  globalThis.fetch = async (url, init) => { sent = { url, body: JSON.parse(init.body), auth: init.headers.authorization }; return new Response(JSON.stringify({ session_id: 'cks_1', checkout_url: 'https://checkout.dodo/x' })); };
+  try {
+    const res = await call('/api/pass/checkout', { email: 'a@b.co' }, PAY_ENV, '3.3.3.2');
+    const d = await res.json();
+    assert.equal(d.checkout_url, 'https://checkout.dodo/x');
+    assert.equal(sent.url, 'https://test.dodopayments.com/checkouts');
+    assert.equal(sent.auth, 'Bearer sk');
+    assert.deepEqual(sent.body.product_cart, [{ product_id: 'pdt_1', quantity: 1 }]);
+    assert.match(sent.body.return_url, /\/pricing\.html\?return=1$/);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('pass claim: succeeded payment gives a 7-day pass fixed to payment time; failures refused', async () => {
+  const realFetch = globalThis.fetch;
+  const paidAt = new Date(Date.now() - 864e5).toISOString(); // paid yesterday
+  globalThis.fetch = async (url) => {
+    if (url.endsWith('/payments/pay_ok')) return new Response(JSON.stringify({ payment_id: 'pay_ok', status: 'succeeded', created_at: paidAt }));
+    if (url.endsWith('/payments/pay_bad')) return new Response(JSON.stringify({ payment_id: 'pay_bad', status: 'failed' }));
+    if (url.endsWith('/payments/pay_old')) return new Response(JSON.stringify({ payment_id: 'pay_old', status: 'succeeded', created_at: '2020-01-01T00:00:00Z' }));
+    return new Response('{}', { status: 404 });
+  };
+  try {
+    const ok = await (await call('/api/pass/claim', { payment_id: 'pay_ok' }, PAY_ENV, '3.3.3.3')).json();
+    assert.equal(ok.exp, Date.parse(paidAt) + 7 * 864e5);
+    const v = await (await call('/api/pass/verify', { token: ok.token }, PAY_ENV, '3.3.3.4')).json();
+    assert.equal(v.valid, true);
+    assert.equal((await call('/api/pass/claim', { payment_id: 'pay_bad' }, PAY_ENV, '3.3.3.5')).status, 402);
+    assert.equal((await call('/api/pass/claim', { payment_id: 'pay_old' }, PAY_ENV, '3.3.3.6')).status, 410);
+    const bad = await (await call('/api/pass/verify', { token: 'abc.def' }, PAY_ENV, '3.3.3.7')).json();
+    assert.equal(bad.valid, false);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('storyboard keeps the user\'s words and adds visuals', async () => {
+  const env = { AI: { run: async () => ({ response: JSON.stringify({ title: 'T', scenes: [{ narration: 'CHANGED', onScreenText: 'Hi', characters: [{ pose: 'wave' }], prop: 'heart' }, { prop: 'nonsense' }] }) }) } };
+  const d = await (await call('/api/storyboard', { scenes: [{ narration: 'Hello there.' }, { narration: 'Bye now.' }] }, env, '3.3.3.8')).json();
+  assert.equal(d.scenes.length, 2);
+  assert.equal(d.scenes[0].narration, 'Hello there.');
+  assert.equal(d.scenes[0].characters[0].pose, 'wave');
+  assert.equal(d.scenes[1].prop, 'none');
 });
