@@ -5,6 +5,7 @@ import { drawStickman, getPose, blendPose, FIGURE_HEIGHT } from './stickman.js';
 import { drawProp } from './props.js';
 import { sceneAt } from '../core/timeline.js';
 import { ASPECTS } from '../core/schema.js';
+import { chunkWords } from '../core/captions.js';
 
 const FONT = 'Kalam, "Comic Sans MS", "Noto Sans Devanagari", sans-serif';
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -20,7 +21,8 @@ export function layoutFor(project) {
     k: figH / FIGURE_HEIGHT,
     groundY: H * (vertical ? 0.71 : 0.82),
     titleY: H * (vertical ? 0.2 : 0.16),
-    captionY: H * (vertical ? 0.80 : 0.91),
+    captionY: project.captionPosition === 'middle' ? H * (vertical ? 0.5 : 0.55) : H * (vertical ? 0.80 : 0.91),
+    captionSize: project.captionSize || 'm',
     sideX: { left: W * (vertical ? 0.28 : 0.3), center: W * 0.5, right: W * (vertical ? 0.72 : 0.7) },
   };
 }
@@ -57,18 +59,12 @@ function isSpeaking(seg, t) {
 function drawCaptions(ctx, seg, t, L, theme, accent) {
   const words = seg.words;
   if (!words.length || t < seg.speechStart - 0.05) return;
-  // chunk into groups of ≤3 words / ≤20 chars
-  const chunks = []; let cur = [];
-  for (const w of words) {
-    const len = cur.reduce((a, x) => a + x.word.length + 1, 0) + w.word.length;
-    if (cur.length && (cur.length >= 3 || len > 20 || /[.,!?।]$/.test(cur[cur.length - 1].word))) { chunks.push(cur); cur = []; }
-    cur.push(w);
-  }
-  if (cur.length) chunks.push(cur);
+  const chunks = seg._chunks || (seg._chunks = chunkWords(words));
   const chunk = chunks.find((c) => t < c[c.length - 1].end) || chunks[chunks.length - 1];
   if (t > seg.speechEnd + 0.3) return;
 
-  const size = Math.round(L.W * (L.vertical ? 0.078 : 0.042));
+  const mult = { s: 0.8, m: 1, l: 1.22 }[L.captionSize] || 1;
+  const size = Math.round(L.W * (L.vertical ? 0.078 : 0.042) * mult);
   ctx.font = `700 ${size}px ${FONT}`;
   ctx.textBaseline = 'middle';
   const gap = size * 0.28;
@@ -151,7 +147,8 @@ export function renderFrame(ctx, project, timeline, t) {
     const x = local < 0.45 ? prevX + (L.sideX[c.side] - prevX) * easeInOut(local / 0.45) : L.sideX[c.side];
     drawStickman(ctx, {
       x, groundY: L.groundY, scale: L.k, pose: p, expression: c.expression,
-      mouth: i === 0 ? mouth : 0, ink: c.color || inks[i % 2], accent, t, style: theme.style, seed: i * 101,
+      mouth: i === 0 ? mouth : 0, ink: c.color || project.cast?.[i]?.color || inks[i % 2], accent, t, style: theme.style, seed: i * 101,
+      accessory: project.cast?.[i]?.accessory,
     });
   });
 
@@ -176,6 +173,12 @@ export function renderFrame(ctx, project, timeline, t) {
     ctx.fillStyle = accent; ctx.globalAlpha = 0.9;
     ctx.fillRect(L.W * p, 0, L.W * 0.08, L.H);
     ctx.globalAlpha = 1;
+  }
+
+  if (project.progress) { // retention bar, like native Shorts players
+    const h = Math.max(6, Math.round(L.H * 0.006));
+    ctx.fillStyle = 'rgba(127,127,127,0.25)'; ctx.fillRect(0, 0, L.W, h);
+    ctx.fillStyle = accent; ctx.fillRect(0, 0, L.W * Math.min(1, t / timeline.duration), h);
   }
 
   if (project.watermark) {

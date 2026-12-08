@@ -19,6 +19,18 @@ export const SIDES = ['left', 'center', 'right'];
 export const SFX = ['none', 'pop', 'whoosh', 'ding', 'boing', 'thud'];
 
 export const THEMES = ['chalkboard', 'paper', 'neon'];
+export const ACCESSORIES = ['none', 'cap', 'glasses', 'bow', 'tie', 'crown', 'headphones', 'hair'];
+export const FORMATS = {
+  explainer: { label: 'Explainer', hint: 'Teach one idea step by step' },
+  story: { label: 'Story time', hint: 'A mini story with a lesson' },
+  versus: { label: 'A vs B', hint: 'Two stickmen compare two options' },
+  myth: { label: 'Myth vs fact', hint: 'Bust common misconceptions' },
+  top5: { label: 'Top 5', hint: 'A countdown of five quick points' },
+};
+export const CAPTION_POSITIONS = ['bottom', 'middle'];
+export const CAPTION_SIZES = ['s', 'm', 'l'];
+export const QUALITIES = ['1080p', '720p'];
+const DEFAULT_CAST = [{ color: null, accessory: 'none' }, { color: null, accessory: 'cap' }];
 export const LENGTHS = [30, 45, 60, 90];
 
 export const ASPECTS = {
@@ -72,9 +84,22 @@ export function normalizeProject(p = {}) {
     language: pick(p.language, ['en', 'hi'], 'en'),
     aspect: pick(p.aspect, Object.keys(ASPECTS), '9:16'),
     voice: str(p.voice, 30) || 'af_heart',
+    voiceSpeed: [0.9, 1, 1.15].includes(+p.voiceSpeed) ? +p.voiceSpeed : 1,
+    format: Object.keys(FORMATS).includes(p.format) ? p.format : 'explainer',
+    cast: [0, 1].map((i) => {
+      const c = (Array.isArray(p.cast) && p.cast[i]) || DEFAULT_CAST[i];
+      return {
+        color: /^#[0-9a-f]{6}$/i.test(c.color || '') ? c.color : null,
+        accessory: pick(c.accessory, ACCESSORIES, DEFAULT_CAST[i].accessory),
+      };
+    }),
+    captionPosition: pick(p.captionPosition, CAPTION_POSITIONS, 'bottom'),
+    captionSize: pick(p.captionSize, CAPTION_SIZES, 'm'),
+    quality: pick(p.quality, QUALITIES, '1080p'),
     music: p.music !== false,
     captions: p.captions !== false,
     watermark: p.watermark !== false,
+    progress: p.progress !== false,
     scenes: scenes.length ? scenes : [normalizeScene({ narration: 'Hello!' })],
     createdAt: p.createdAt || Date.now(),
     updatedAt: Date.now(),

@@ -23,10 +23,46 @@ const HI = [
   { n: 'अब आप {t} के बारे में ज़्यादातर लोगों से ज़्यादा जानते हैं। फ़ॉलो करें!', p: 'wave', e: 'wink', prop: 'heart', txt: 'फ़ॉलो करें!', sfx: 'pop', cam: 'zoom-out' },
 ];
 
+
+const FORMAT_BANKS = {
+  story: [
+    { n: 'This is the story of Sam and {t}.', p: 'wave', e: 'happy', prop: 'book', txt: 'Story time', sfx: 'pop', cam: 'zoom-in' },
+    { n: 'Sam ignored it at first. Big mistake.', p: 'shrug', e: 'neutral', prop: 'none', txt: 'Day one', sfx: 'none' },
+    { n: 'Then one day, everything went wrong.', p: 'surprised', e: 'surprised', prop: 'warning', txt: 'Uh oh', sfx: 'thud', cam: 'shake' },
+    { n: 'So Sam finally learned how it really works.', p: 'think', e: 'thinking', prop: 'lightbulb', txt: 'The lesson', sfx: 'ding' },
+    { n: 'And life got a whole lot easier.', p: 'celebrate', e: 'happy', prop: 'star', txt: 'Happy ending', sfx: 'pop' },
+    { n: 'Be like Sam, just a little earlier. Follow for more stories!', p: 'wave', e: 'wink', prop: 'heart', txt: 'Follow!', sfx: 'pop', cam: 'zoom-out' },
+  ],
+  versus: [
+    { n: '{T}: which side wins?', p: 'point', e: 'surprised', prop: 'question', txt: 'Which wins?', sfx: 'pop', cam: 'zoom-in', two: ['point', 'shrug'] },
+    { n: 'Option A looks easy and fast at first.', p: 'present', e: 'happy', prop: 'check', txt: 'Option A', sfx: 'none', two: ['present', 'idle'] },
+    { n: 'Option B takes more effort up front.', p: 'idle', e: 'neutral', prop: 'clock', txt: 'Option B', sfx: 'none', two: ['idle', 'present'] },
+    { n: 'But over time, the difference adds up.', p: 'think', e: 'thinking', prop: 'chart-up', txt: 'Over time', sfx: 'whoosh', two: ['think', 'thumbsup'] },
+    { n: 'The winner depends on what you want most.', p: 'shrug', e: 'neutral', prop: 'trophy', txt: 'The verdict', sfx: 'ding', two: ['shrug', 'celebrate'] },
+    { n: 'Which side are you on? Comment and follow!', p: 'wave', e: 'wink', prop: 'heart', txt: 'Your pick?', sfx: 'pop', cam: 'zoom-out', two: ['wave', 'wave'] },
+  ],
+  myth: [
+    { n: 'Three myths about {t} you probably believe.', p: 'surprised', e: 'surprised', prop: 'warning', txt: '3 myths', sfx: 'pop', cam: 'zoom-in' },
+    { n: 'Myth one: it is only for experts. Not true.', p: 'facepalm', e: 'sad', prop: 'cross', txt: 'Myth #1', sfx: 'thud' },
+    { n: 'Myth two: it takes forever. Small steps work.', p: 'point', e: 'neutral', prop: 'clock', txt: 'Myth #2', sfx: 'whoosh' },
+    { n: 'Myth three: you have to do it perfectly. Nope.', p: 'shrug', e: 'happy', prop: 'cross', txt: 'Myth #3', sfx: 'whoosh' },
+    { n: 'The fact: anyone can start today.', p: 'thumbsup', e: 'happy', prop: 'check', txt: 'The fact', sfx: 'ding' },
+    { n: 'Share this with someone who needs it!', p: 'wave', e: 'wink', prop: 'heart', txt: 'Share it', sfx: 'pop', cam: 'zoom-out' },
+  ],
+  top5: [
+    { n: 'Five things to know about {t}.', p: 'present', e: 'happy', prop: 'star', txt: 'Top 5', sfx: 'pop', cam: 'zoom-in' },
+    { n: 'Number five: it is simpler than it sounds.', p: 'point', e: 'neutral', prop: 'lightbulb', txt: '#5', sfx: 'whoosh' },
+    { n: 'Number four: timing matters more than you think.', p: 'think', e: 'thinking', prop: 'clock', txt: '#4', sfx: 'whoosh' },
+    { n: 'Number three: small habits beat big plans.', p: 'walk', e: 'happy', prop: 'chart-up', txt: '#3', sfx: 'whoosh' },
+    { n: 'Number two: most people skip the basics.', p: 'facepalm', e: 'sad', prop: 'warning', txt: '#2', sfx: 'thud' },
+    { n: 'And number one: just start. Follow for more!', p: 'celebrate', e: 'happy', prop: 'trophy', txt: '#1', sfx: 'ding', cam: 'zoom-out' },
+  ],
+};
+
 export function offlineScript({ topic, length = 30, language = 'en', ...rest }) {
   const T = (topic || 'this').trim().replace(/[?.!]+$/, '');
   const t = T.charAt(0).toLowerCase() + T.slice(1);
-  const bank = language === 'hi' ? HI : EN;
+  const bank = language === 'hi' ? HI : (FORMAT_BANKS[rest.format] || EN);
   const want = Math.max(4, Math.min(bank.length, Math.round(length / 5)));
   // keep hook + ending, sample the middle
   const middle = bank.slice(1, -1).slice(0, want - 2);
@@ -41,7 +77,7 @@ export function offlineScript({ topic, length = 30, language = 'en', ...rest }) 
     scenes: chosen.map((b) => ({
       narration: fill(b.n),
       onScreenText: fill(b.txt).slice(0, 40),
-      characters: [{ pose: b.p, expression: b.e, side: 'center' }],
+      characters: b.two ? [{ pose: b.two[0], expression: b.e, side: 'left' }, { pose: b.two[1], expression: 'neutral', side: 'right' }] : [{ pose: b.p, expression: b.e, side: 'center' }],
       prop: b.prop,
       camera: b.cam || 'static',
       sfx: b.sfx,

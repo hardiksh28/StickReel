@@ -2,31 +2,46 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>StickReel Studio — make stickman explainer videos</title>
-  <meta name="description" content="Type a topic, get a voiced stickman explainer video with captions. Free." />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Studio · StickReel</title>
+  <meta name="description" content="Make a stickman explainer video from one line of text. Script, voice, captions and MP4, free." />
+  <meta name="robots" content="noindex" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <meta name="theme-color" content="#0f1115" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="theme-color" content="#1d3fbf" />
 </head>
-<body>
-  <div class="shell">
-    <aside class="sidebar">
-      <a class="brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28" /> StickReel</a>
-      <button class="btn primary wide" onclick="location.href='/app.html'">+ New video</button>
-      <h4>My videos</h4>
-      <div id="library"></div>
-      <p class="sidebar-foot small muted">Free forever · renders on your device</p>
-    </aside>
-    <div class="content">
-      <nav class="stepper">
-        <button class="step" data-step="idea"><span>1</span> Idea</button>
-        <button class="step" data-step="script"><span>2</span> Script</button>
-        <button class="step" data-step="preview"><span>3</span> Preview &amp; export</button>
-      </nav>
-      <main id="main"></main>
+<body class="studio">
+  <a class="skip" href="#main">Skip to the editor</a>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="StickReel home"><img src="/favicon.svg" alt="" width="30" height="30" /><span class="hand">StickReel</span></a>
+    <nav class="steps" aria-label="Steps">
+      <button data-step="idea"><span class="num">1</span>Idea</button>
+      <button data-step="script"><span class="num">2</span>Script</button>
+      <button data-step="preview"><span class="num">3</span>Export</button>
+    </nav>
+    <div class="top-right">
+      <input id="project-title" class="title-input" aria-label="Video title" hidden />
+      <span id="save-state" class="tiny muted" aria-live="polite"></span>
+      <button id="open-library" class="btn sm">My videos</button>
+      <button id="new-video" class="btn sm quiet">New</button>
     </div>
+  </header>
+
+  <main id="main" tabindex="-1"></main>
+
+  <div id="library" class="drawer" hidden>
+    <div id="library-scrim" class="scrim"></div>
+    <aside class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="library-title">
+      <div class="drawer-head">
+        <h2 id="library-title" class="hand">My videos</h2>
+        <button id="library-close" class="btn quiet sm" aria-label="Close">Close</button>
+      </div>
+      <p class="tiny muted">Saved in this browser only. Export a project file to keep a backup or move it to another device.</p>
+      <label class="btn sm block import">Import a project file<input id="import-file" type="file" accept=".json,application/json" class="sr-only" /></label>
+      <div id="library-list"></div>
+    </aside>
   </div>
-  <div id="toasts"></div>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

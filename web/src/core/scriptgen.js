@@ -27,18 +27,19 @@ async function post(path, body, timeoutMs = 45000) {
 export async function generateScript(opts) {
   try {
     const data = await post('/api/script', {
-      topic: opts.topic, length: opts.length, language: opts.language, tone: opts.tone, turnstileToken: opts.turnstileToken,
+      topic: opts.topic, length: opts.length, language: opts.language, tone: opts.tone, format: opts.format, turnstileToken: opts.turnstileToken,
     });
     const project = normalizeProject({ ...opts, ...data.project, topic: opts.topic });
     return { project, source: 'ai', provider: data.provider };
   } catch (err) {
+    if (err.status === 422) throw err; // unsafe topic: tell the user, don't fake a script
     console.warn('[scriptgen] AI unavailable, using offline template:', err.message);
     return {
       project: offlineScript(opts),
       source: 'offline',
       warning: err.status === 429
-        ? 'Daily free AI limit reached — used the built-in template. Edit the lines freely.'
-        : 'AI script service unreachable — used the built-in template. Edit the lines freely.',
+        ? 'The free AI limit is used up for now, so this script comes from the built-in template. Edit any line, or try again later.'
+        : 'The AI script writer isn’t reachable, so this script comes from the built-in template. Edit any line, or try again later.',
     };
   }
 }

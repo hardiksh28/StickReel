@@ -12,7 +12,7 @@ export const FPS = 30;
 async function pickVideoConfig(W, H) {
   const candidates = ['avc1.640028', 'avc1.4d0028', 'avc1.42003e', 'avc1.42001f'];
   for (const codec of candidates) {
-    const cfg = { codec, width: W, height: H, bitrate: 8_000_000, framerate: FPS, latencyMode: 'quality', avc: { format: 'avc' } };
+    const cfg = { codec, width: W, height: H, bitrate: W * H > 1e6 ? 8_000_000 : 4_000_000, framerate: FPS, latencyMode: 'quality', avc: { format: 'avc' } };
     try { if ((await VideoEncoder.isConfigSupported(cfg)).supported) return cfg; } catch { /* next */ }
   }
   return null;
@@ -29,7 +29,7 @@ async function pickAudioConfig(sampleRate, numberOfChannels) {
 
 export async function canUseWebCodecs(project) {
   if (typeof VideoEncoder === 'undefined') return false;
-  const { W, H } = layoutFor(project);
+  const { W, H } = outputSize(project);
   return !!(await pickVideoConfig(W, H));
 }
 
@@ -48,8 +48,15 @@ export async function exportVideo(project, timeline, { onProgress = () => {}, si
   return exportMediaRecorder(project, timeline, audio, onProgress, signal);
 }
 
-async function exportWebCodecs(project, timeline, audio, onProgress, signal) {
+function outputSize(project) {
   const { W, H } = layoutFor(project);
+  const s = project.quality === '720p' ? 720 / Math.min(W, H) : 1;
+  const even = (n) => Math.round(n * s / 2) * 2;
+  return { W: even(W), H: even(H), s };
+}
+
+async function exportWebCodecs(project, timeline, audio, onProgress, signal) {
+  const { W, H, s: scale } = outputSize(project);
   const vcfg = await pickVideoConfig(W, H);
   const acfg = await pickAudioConfig(audio.sampleRate, audio.numberOfChannels);
 
@@ -72,6 +79,7 @@ async function exportWebCodecs(project, timeline, audio, onProgress, signal) {
   for (let i = 0; i < total; i++) {
     if (signal?.aborted) { venc.close(); throw new DOMException('Export cancelled', 'AbortError'); }
     if (encError) throw encError;
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
     renderFrame(ctx, project, timeline, i / FPS);
     const frame = new VideoFrame(canvas, { timestamp: Math.round((i * 1e6) / FPS), duration: Math.round(1e6 / FPS) });
     venc.encode(frame, { keyFrame: i % (FPS * 2) === 0 });

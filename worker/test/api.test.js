@@ -36,3 +36,18 @@ test('rejects short topics', async () => {
   const res = await worker.fetch(new Request('https://x/api/script', { method: 'POST', body: '{"topic":"a"}' }), { AI: {} }, { waitUntil() {} });
   assert.equal(res.status, 400);
 });
+
+test('rate limit kicks in after 8 requests per minute (memory fallback)', async () => {
+  const env = { AI: { run: async () => ({ response: '{"title":"x","scenes":[{"narration":"hi"}]}' }) } };
+  let last;
+  for (let i = 0; i < 10; i++) {
+    last = await worker.fetch(new Request('https://x/api/script', { method: 'POST', headers: { 'x-forwarded-for': '9.9.9.9' }, body: JSON.stringify({ topic: `topic number ${i}` }) }), env, { waitUntil() {} });
+  }
+  assert.equal(last.status, 429);
+});
+
+test('unsafe topics return 422', async () => {
+  const env = { AI: { run: async () => ({ response: '{"error":"unsafe"}' }) } };
+  const res = await worker.fetch(new Request('https://x/api/script', { method: 'POST', headers: { 'x-forwarded-for': '8.8.8.8' }, body: JSON.stringify({ topic: 'something bad' }) }), env, { waitUntil() {} });
+  assert.equal(res.status, 422);
+});

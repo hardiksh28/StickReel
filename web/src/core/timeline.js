@@ -13,7 +13,7 @@ export async function buildTimeline(project, { onProgress } = {}) {
     const s = project.scenes[i];
     onProgress?.(i / project.scenes.length, `Voicing scene ${i + 1}/${project.scenes.length}`);
     let clip = null;
-    try { clip = await speak(s.narration, project.voice); } catch (e) {
+    try { clip = await speak(s.narration, project.voice, project.voiceSpeed || 1); } catch (e) {
       console.warn('[timeline] voice failed, continuing silent:', e.message);
     }
     const words = s.narration.split(/\s+/).filter(Boolean).length;

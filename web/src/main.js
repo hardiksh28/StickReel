@@ -1,325 +1,510 @@
 import '@fontsource/kalam/700.css';
-import './styles.css';
-import { normalizeProject, normalizeScene, POSES, EXPRESSIONS, PROPS, CAMERAS, SFX, LENGTHS, uid } from './core/schema.js';
+import '@fontsource/atkinson-hyperlegible/400.css';
+import '@fontsource/atkinson-hyperlegible/700.css';
+import './styles/base.css';
+import './styles/app.css';
+import {
+  normalizeProject, normalizeScene, POSES, EXPRESSIONS, PROPS, CAMERAS, SFX, LENGTHS, ACCESSORIES, FORMATS, uid,
+} from './core/schema.js';
 import { generateScript, regenerateScene } from './core/scriptgen.js';
 import { VOICES, speak, onVoiceProgress } from './core/tts.js';
 import { buildTimeline, estimateTimeline } from './core/timeline.js';
+import { toSRT } from './core/captions.js';
 import { renderFrame, layoutFor, ensureFonts } from './render/scene.js';
 import { THEME_DEFS, topicHue } from './render/themes.js';
 import { mixAudio } from './export/audio.js';
 import { exportVideo } from './export/exporter.js';
 import { saveProject, listProjects, deleteProject } from './store/db.js';
+import { h, $, toast, fmtTime, titleCase, download, slug, debounce, autoGrow } from './ui/dom.js';
+import { thumbCanvas, paintThumb } from './ui/thumb.js';
 
-// ---------- tiny DOM helper ----------
-function h(tag, attrs = {}, ...kids) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v == null || v === false) continue;
-    if (k.startsWith('on')) el.addEventListener(k.slice(2).toLowerCase(), v);
-    else if (k === 'class') el.className = v;
-    else if (k === 'value') el.value = v;
-    else if (k === 'checked') el.checked = !!v;
-    else el.setAttribute(k, v === true ? '' : v);
-  }
-  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
-  return el;
-}
-const $ = (s) => document.querySelector(s);
-const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const label = (s) => s.replace(/-/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+// ---------------------------------------------------------------- state
+const PREFS_KEY = 'stickreel:prefs';
+const loadPrefs = () => { try { return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}'); } catch { return {}; } };
+const savePrefs = (d) => {
+  const { theme, length, language, aspect, voice, voiceSpeed, music, captions, watermark, progress, cast, format, captionPosition, captionSize } = d;
+  try { localStorage.setItem(PREFS_KEY, JSON.stringify({ theme, length, language, aspect, voice, voiceSpeed, music, captions, watermark, progress, cast, format, captionPosition, captionSize })); } catch { /* private mode */ }
+};
 
-// ---------- state ----------
 const state = {
   step: 'idea',
-  draft: normalizeProject({ topic: '', theme: 'chalkboard', length: 30, language: 'en', voice: 'af_heart' }),
+  draft: normalizeProject({ ...loadPrefs(), topic: '' }),
   project: null,
-  timeline: null,      // voiced timeline (null = stale)
+  timeline: null, // voiced timeline; null = stale
   audio: null,
-  busy: null,
-  notice: null,
-  projects: [],
+  busy: false,
+  libraryOpen: false,
 };
+window.__stickreel = { state, go: (s) => go(s) }; // debugging & automated tests
 
-const toast = (msg, kind = 'info') => {
-  const t = h('div', { class: `toast ${kind}` }, msg);
-  $('#toasts').append(t);
-  setTimeout(() => t.remove(), 5000);
+function invalidate() { state.timeline = null; state.audio = null; }
+
+const markSaved = (text) => { const el = $('#save-state'); if (el) el.textContent = text; };
+const persistNow = async () => {
+  if (!state.project) return;
+  try { await saveProject(state.project); markSaved('Saved on this device'); }
+  catch (e) { markSaved('Not saved'); toast(`Couldn't save: ${e.message}`, 'error'); }
 };
+const persist = debounce(() => persistNow(), 400);
+const touch = () => { markSaved('Saving…'); invalidate(); persist(); };
 
-function invalidate() { state.timeline = null; state.audio = null; stopPlayback(); }
-async function persist() { if (state.project) { await saveProject(state.project); refreshLibrary(); } }
-
-// ---------- library ----------
-async function refreshLibrary() {
-  state.projects = await listProjects().catch(() => []);
-  const list = $('#library');
-  list.replaceChildren(
-    ...(state.projects.length ? state.projects.map((p) => h('div', { class: `lib-item ${state.project?.id === p.id ? 'active' : ''}` },
-      h('button', { class: 'lib-open', onclick: () => { state.project = normalizeProject(p); invalidate(); go('script'); } },
-        h('span', { class: `dot ${p.theme}` }), h('span', { class: 'lib-title' }, p.title)),
-      h('button', { class: 'icon-btn', title: 'Delete', onclick: async () => { if (confirm(`Delete "${p.title}"?`)) { await deleteProject(p.id); if (state.project?.id === p.id) { state.project = null; go('idea'); } refreshLibrary(); } } }, '×'),
-    )) : [h('p', { class: 'muted small' }, 'Your videos are saved here, on this device.')]),
-  );
+// ---------------------------------------------------------------- shell
+function go(step) {
+  if (step !== 'idea' && !state.project) step = 'idea';
+  state.step = step;
+  render();
+  window.scrollTo({ top: 0 });
+  const url = new URL(location.href);
+  url.searchParams.delete('topic');
+  history.replaceState(null, '', url);
 }
 
-// ---------- navigation ----------
-function go(step) { state.step = step; render(); window.scrollTo({ top: 0 }); }
-
+let teardown = () => {};
 function render() {
-  stopPlayback();
-  document.querySelectorAll('.step').forEach((el) => el.classList.toggle('on', el.dataset.step === state.step));
-  document.querySelectorAll('.step').forEach((el) => { el.disabled = el.dataset.step !== 'idea' && !state.project; });
+  teardown(); teardown = () => {};
+  document.querySelectorAll('[data-step]').forEach((el) => {
+    el.setAttribute('aria-current', el.dataset.step === state.step ? 'step' : 'false');
+    el.disabled = el.dataset.step !== 'idea' && !state.project;
+  });
+  const title = $('#project-title');
+  title.hidden = !state.project;
+  if (state.project && document.activeElement !== title) title.value = state.project.title;
+  markSaved(state.project ? 'Saved on this device' : '');
   const main = $('#main');
   main.replaceChildren(state.step === 'idea' ? ideaView() : state.step === 'script' ? scriptView() : previewView());
-  refreshLibrary();
+  main.focus({ preventScroll: true });
 }
 
-// ---------- Step 1: Idea ----------
-function themeThumb(themeKey) {
-  const proj = normalizeProject({ ...state.draft, theme: themeKey, captions: true, watermark: false, scenes: [{ narration: 'Here is the big idea!', onScreenText: THEME_DEFS[themeKey].label, characters: [{ pose: 'present', expression: 'happy' }], prop: 'lightbulb' }] });
-  const L = layoutFor(proj);
-  const c = h('canvas', { width: L.W, height: L.H, class: 'thumb-canvas' });
-  const tl = estimateTimeline(proj);
-  requestAnimationFrame(() => renderFrame(c.getContext('2d'), proj, tl, 1.2));
-  return c;
+// ---------------------------------------------------------------- library drawer
+async function openLibrary() {
+  state.libraryOpen = true;
+  const drawer = $('#library');
+  drawer.hidden = false;
+  requestAnimationFrame(() => drawer.classList.add('open'));
+  await renderLibrary();
+  $('#library-close').focus();
+}
+function closeLibrary() {
+  const drawer = $('#library');
+  drawer.classList.remove('open');
+  state.libraryOpen = false;
+  setTimeout(() => { if (!state.libraryOpen) drawer.hidden = true; }, 200);
+}
+async function renderLibrary() {
+  const list = $('#library-list');
+  const projects = await listProjects().catch(() => []);
+  if (!projects.length) {
+    list.replaceChildren(h('p', { class: 'empty' }, 'No videos yet. Type a topic on the Idea step to make your first one.'));
+    return;
+  }
+  list.replaceChildren(...projects.map((p) => {
+    const np = normalizeProject(p);
+    return h('article', { class: `lib-card ${state.project?.id === p.id ? 'current' : ''}` },
+      h('button', { class: 'lib-open', onclick: () => { state.project = np; invalidate(); closeLibrary(); go('script'); } },
+        thumbCanvas({ ...np, progress: false, watermark: false }, { width: 72 }),
+        h('span', { class: 'lib-meta' },
+          h('strong', {}, p.title),
+          h('span', { class: 'tiny muted' }, `${p.scenes.length} scenes, ${THEME_DEFS[np.theme].label}, ${new Date(p.updatedAt).toLocaleDateString()}`))),
+      h('div', { class: 'lib-actions' },
+        h('button', { class: 'btn quiet sm', onclick: async () => {
+          const copy = normalizeProject({ ...np, id: uid('pr'), title: `${np.title} (copy)`, createdAt: Date.now() });
+          await saveProject(copy); toast('Duplicated', 'ok'); renderLibrary();
+        } }, 'Duplicate'),
+        h('button', { class: 'btn quiet sm', onclick: () => download(new Blob([JSON.stringify(np, null, 2)], { type: 'application/json' }), `${slug(np.title)}.stickreel.json`) }, 'Export'),
+        h('button', { class: 'btn quiet sm danger', onclick: async () => {
+          if (!confirm(`Delete "${p.title}"? This can't be undone.`)) return;
+          await deleteProject(p.id);
+          if (state.project?.id === p.id) { state.project = null; go('idea'); }
+          renderLibrary();
+        } }, 'Delete')),
+    );
+  }));
+}
+async function importProject(file) {
+  try {
+    const data = JSON.parse(await file.text());
+    if (!Array.isArray(data.scenes)) throw new Error('This file has no scenes.');
+    const p = normalizeProject({ ...data, id: uid('pr') });
+    await saveProject(p);
+    state.project = p; invalidate(); closeLibrary(); go('script');
+    toast(`Imported "${p.title}"`, 'ok');
+  } catch (e) { toast(`Couldn't import that file. ${e.message}`, 'error'); }
+}
+
+// ---------------------------------------------------------------- Step 1: idea
+function chipGroup(label, value, options, onPick) {
+  return h('div', { class: 'field', role: 'group', 'aria-label': label },
+    h('span', { class: 'label' }, label),
+    h('div', { class: 'chips' }, ...options.map(([v, text, hint]) =>
+      h('button', { class: 'chip', 'aria-pressed': String(value === v), title: hint || null, onclick: () => onPick(v) }, text))));
+}
+
+function castEditor(target, onChange) {
+  const names = ['Narrator', 'Friend'];
+  return h('div', { class: 'cast' }, ...target.cast.map((c, i) => {
+    const preview = thumbCanvas(previewCharProject(target, i), { width: 96 });
+    const refresh = () => paintThumb(preview, previewCharProject(target, i));
+    return h('div', { class: 'cast-card' },
+      preview,
+      h('div', { class: 'cast-fields' },
+        h('strong', {}, names[i]),
+        h('label', { class: 'inline' }, 'Ink',
+          h('input', { type: 'color', value: c.color || defaultInk(target, i), oninput: (e) => { target.cast[i] = { ...target.cast[i], color: e.target.value }; refresh(); onChange(); } }),
+          h('button', { class: 'btn quiet sm', onclick: () => { target.cast[i] = { ...target.cast[i], color: null }; refresh(); onChange(); render(); } }, 'Reset')),
+        h('label', { class: 'inline' }, 'Wears',
+          h('select', { onchange: (e) => { target.cast[i] = { ...target.cast[i], accessory: e.target.value }; refresh(); onChange(); } },
+            ...ACCESSORIES.map((a) => h('option', { value: a, selected: a === c.accessory }, a === 'none' ? 'Nothing' : titleCase(a)))))));
+  }));
+}
+function defaultInk(p, i) { const t = THEME_DEFS[p.theme]; return i === 0 ? t.ink : hslToHex(t.secondInk(topicHue(p.topic || p.title))); }
+function hslToHex(hsl) {
+  if (hsl.startsWith('#')) return hsl;
+  const m = hsl.match(/hsl\((\d+)\s+(\d+)%\s+(\d+)%/); if (!m) return '#000000';
+  const [hh, ss, ll] = [+m[1], +m[2] / 100, +m[3] / 100];
+  const k = (n) => (n + hh / 30) % 12, a = ss * Math.min(ll, 1 - ll);
+  const f = (n) => Math.round(255 * (ll - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))))).toString(16).padStart(2, '0');
+  return `#${f(0)}${f(8)}${f(4)}`;
+}
+function previewCharProject(p, i) {
+  return normalizeProject({ ...p, aspect: '1:1', captions: false, watermark: false, progress: false,
+    cast: i === 0 ? [p.cast[0], p.cast[1]] : [p.cast[1], p.cast[0]],
+    scenes: [{ narration: 'hi', characters: [{ pose: i === 0 ? 'wave' : 'thumbsup', expression: 'happy', side: 'center' }] }] });
 }
 
 function ideaView() {
   const d = state.draft;
-  const set = (k, v) => { state.draft = { ...state.draft, [k]: v }; };
-  const chip = (k, v, text) => h('button', { class: `chip ${d[k] === v ? 'on' : ''}`, onclick: () => { set(k, v); render(); } }, text);
-  const topic = h('textarea', { id: 'topic', rows: 3, maxlength: 200, placeholder: 'e.g. How compound interest makes you rich', value: d.topic, oninput: (e) => set('topic', e.target.value) });
+  const set = (patch, rerender = true) => { state.draft = normalizeProject({ ...state.draft, ...patch, id: d.id }); savePrefs(state.draft); if (rerender) render(); };
+  const topic = autoGrow(h('textarea', {
+    id: 'topic', rows: 1, maxlength: 200, placeholder: 'Why does the sky turn red at sunset?', value: d.topic,
+    'aria-label': 'Video topic',
+    oninput: (e) => { state.draft.topic = e.target.value; },
+    onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); onGenerate(); } },
+  }));
 
-  return h('section', { class: 'panel' },
-    h('h1', {}, 'What should your stickman explain?'),
-    h('p', { class: 'muted' }, 'One line is enough. We write the script, voice it, animate it and give you an MP4.'),
-    topic,
-    h('div', { class: 'examples' }, ...['Why the sky is blue', 'How UPI works', 'The 50/30/20 budget rule', 'Why we procrastinate'].map((x) =>
-      h('button', { class: 'chip ghost', onclick: () => { set('topic', x); topic.value = x; } }, x))),
+  const styleCards = Object.entries(THEME_DEFS).map(([key, t]) => {
+    const proj = normalizeProject({ ...d, theme: key, watermark: false, progress: false, topic: d.topic || 'big idea',
+      scenes: [{ narration: 'Here is the big idea', onScreenText: t.label, characters: [{ pose: 'present', expression: 'happy' }], prop: 'lightbulb' }] });
+    return h('button', { class: 'style-card', 'aria-pressed': String(d.theme === key), onclick: () => set({ theme: key }) },
+      thumbCanvas(proj, { width: 150 }), h('span', { class: 'style-name' }, t.label), h('span', { class: 'tiny muted' }, t.blurb));
+  });
 
-    h('h3', {}, 'Style'),
-    h('div', { class: 'themes' }, ...Object.entries(THEME_DEFS).map(([key, t]) =>
-      h('button', { class: `theme-card ${d.theme === key ? 'on' : ''}`, onclick: () => { set('theme', key); render(); } },
-        themeThumb(key), h('strong', {}, t.label), h('span', { class: 'small muted' }, t.blurb)))),
+  const voiceNote = d.language === 'hi'
+    ? h('p', { class: 'note' }, 'Hindi scripts and captions work now. The free built-in voice speaks English only, so for Hindi choose "No voice" (captions + music), or add your own voice-over in an editor.')
+    : null;
 
-    h('div', { class: 'grid2' },
-      h('div', {}, h('h3', {}, 'Length'), h('div', { class: 'chips' }, ...LENGTHS.map((n) => chip('length', n, `${n}s`)))),
-      h('div', {}, h('h3', {}, 'Format'), h('div', { class: 'chips' }, chip('aspect', '9:16', '9:16 Reels/Shorts'), chip('aspect', '16:9', '16:9 YouTube'), chip('aspect', '1:1', '1:1 Feed'))),
-      h('div', {}, h('h3', {}, 'Language'), h('div', { class: 'chips' }, chip('language', 'en', 'English'), chip('language', 'hi', 'हिन्दी'))),
-      h('div', {}, h('h3', {}, 'Voice'),
+  return h('section', { class: 'sheet idea' },
+    h('h1', { class: 'hand page-title' }, 'What should your stickman explain?'),
+    h('p', { class: 'muted lede' }, 'One line is enough. You get a script to edit, a voice, animation, captions and an MP4.'),
+    h('div', { class: 'topic-line' }, topic),
+    h('div', { class: 'examples' },
+      h('span', { class: 'tiny muted' }, 'Try:'),
+      ...['How UPI payments work', 'Why we procrastinate', 'The 50/30/20 budget rule', 'How vaccines train your body'].map((x) =>
+        h('button', { class: 'link-btn', onclick: () => { state.draft.topic = x; topic.value = x; topic.dispatchEvent(new Event('input')); topic.focus(); } }, x))),
+
+    chipGroup('Format', d.format, Object.entries(FORMATS).map(([k, f]) => [k, f.label, f.hint]), (v) => set({ format: v })),
+
+    h('div', { class: 'field' }, h('span', { class: 'label' }, 'Style'), h('div', { class: 'styles' }, ...styleCards)),
+
+    h('div', { class: 'grid-2' },
+      chipGroup('Length', d.length, LENGTHS.map((n) => [n, `${n} sec`]), (v) => set({ length: v })),
+      chipGroup('Shape', d.aspect, [['9:16', 'Vertical 9:16', 'Reels, Shorts, TikTok'], ['16:9', 'Wide 16:9', 'YouTube'], ['1:1', 'Square 1:1', 'Feed posts']], (v) => set({ aspect: v })),
+      chipGroup('Language', d.language, [['en', 'English'], ['hi', 'हिन्दी']], (v) => set({ language: v, voice: v === 'hi' ? 'none' : (d.voice === 'none' ? 'af_heart' : d.voice) })),
+      h('div', { class: 'field' },
+        h('span', { class: 'label' }, 'Voice'),
         h('div', { class: 'row' },
-          h('select', { onchange: (e) => set('voice', e.target.value) }, ...VOICES.map((v) => h('option', { value: v.id, selected: d.voice === v.id }, v.label))),
-          h('button', { class: 'btn ghost', onclick: previewVoice }, '▶ Hear'))),
-    ),
-    d.language === 'hi' ? h('p', { class: 'note' }, 'Hindi: script, captions and on-screen text are Hindi. The free in-browser voice is English-only today — pick "No voice", or add a Hindi TTS provider (see docs/FREE_STACK.md).') : null,
-    h('div', { class: 'row toggles' },
-      h('label', {}, h('input', { type: 'checkbox', checked: d.music, onchange: (e) => set('music', e.target.checked) }), ' Background music'),
-      h('label', {}, h('input', { type: 'checkbox', checked: d.captions, onchange: (e) => set('captions', e.target.checked) }), ' Word-timed captions'),
-      h('label', {}, h('input', { type: 'checkbox', checked: d.watermark, onchange: (e) => set('watermark', e.target.checked) }), ' Watermark'),
-    ),
+          h('select', { 'aria-label': 'Voice', onchange: (e) => set({ voice: e.target.value }, false) },
+            ...VOICES.map((v) => h('option', { value: v.id, selected: d.voice === v.id }, v.label))),
+          h('select', { 'aria-label': 'Voice speed', class: 'narrow', onchange: (e) => set({ voiceSpeed: +e.target.value }, false) },
+            ...[[0.9, 'Slower'], [1, 'Normal'], [1.15, 'Faster']].map(([v, t]) => h('option', { value: v, selected: d.voiceSpeed === v }, t))),
+          h('button', { class: 'btn sm', onclick: previewVoice }, 'Hear it')))),
+    voiceNote,
+
+    h('details', { class: 'more' },
+      h('summary', {}, 'Characters and extras'),
+      castEditor(state.draft, () => savePrefs(state.draft)),
+      h('div', { class: 'toggles' },
+        toggle('Background music', d.music, (v) => set({ music: v }, false)),
+        toggle('Word-by-word captions', d.captions, (v) => set({ captions: v }, false)),
+        toggle('Progress bar', d.progress, (v) => set({ progress: v }, false)),
+        toggle('"made with StickReel" tag', d.watermark, (v) => set({ watermark: v }, false)))),
+
     h('div', { class: 'actions' },
-      h('button', { class: 'btn primary big', disabled: !!state.busy, onclick: onGenerate }, state.busy ? state.busy : '✨ Write my script'),
-      h('button', { class: 'btn ghost', onclick: () => { state.project = normalizeProject({ ...state.draft, title: state.draft.topic || 'Blank video', scenes: [{ narration: 'Start typing your first line here.' }] }); invalidate(); persist(); go('script'); } }, 'Start blank'),
-    ),
+      h('button', { class: 'btn primary big', id: 'generate', disabled: state.busy, onclick: onGenerate }, state.busy ? 'Writing your script…' : 'Write my script'),
+      h('button', { class: 'btn quiet', onclick: () => {
+        state.project = normalizeProject({ ...state.draft, id: uid('pr'), title: state.draft.topic || 'My stickman video', scenes: [{ narration: 'Type your first line here.', onScreenText: 'Hello!' }] });
+        invalidate(); persistNow(); go('script');
+      } }, 'I’ll write it myself'),
+      h('span', { class: 'tiny muted kbd-hint' }, 'Press Enter to start')),
   );
 }
 
-async function previewVoice() {
+function toggle(label, checked, onChange) {
+  return h('label', { class: 'toggle' }, h('input', { type: 'checkbox', checked, onchange: (e) => onChange(e.target.checked) }), h('span', {}, label));
+}
+
+async function previewVoice(e) {
   const v = state.draft.voice;
-  if (v === 'none') return toast('No voice selected.');
-  toast('Loading the free voice model (first time ≈ 90 MB, then cached)…');
+  if (v === 'none') { toast('Pick a voice first.'); return; }
+  const btn = e.currentTarget; btn.disabled = true; btn.textContent = 'Loading…';
+  const off = onVoiceProgress((p) => { btn.textContent = `Loading ${Math.round(p.progress || 0)}%`; });
   try {
-    const clip = await speak('Hi! I am your stickman narrator. Let\'s make something great.', v);
+    const clip = await speak('Hi! I am your stickman narrator. Let us make something great.', v, state.draft.voiceSpeed);
     const ac = new AudioContext();
     const b = ac.createBuffer(1, clip.samples.length, clip.sampleRate); b.copyToChannel(clip.samples, 0);
     const s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination); s.start();
-  } catch (e) { toast(`Voice failed: ${e.message}`, 'error'); }
+  } catch (err) { toast(`The voice didn't load. ${err.message}. Check your connection and try again, or choose "No voice".`, 'error', 7000); }
+  finally { off(); btn.disabled = false; btn.textContent = 'Hear it'; }
 }
 
 async function onGenerate() {
-  const topic = state.draft.topic.trim();
-  if (topic.length < 3) { toast('Type a topic first.', 'error'); $('#topic')?.focus(); return; }
-  state.busy = 'Writing script…'; render();
-  const res = await generateScript({ ...state.draft, topic });
-  state.busy = null;
-  state.project = res.project;
-  if (res.warning) toast(res.warning, 'warn'); else toast(`Script ready (${res.provider || 'AI'})`, 'ok');
-  invalidate(); await persist(); go('script');
+  const topic = (state.draft.topic || '').trim();
+  if (topic.length < 3) { toast('Type a topic first, like "How rainbows form".', 'error'); $('#topic')?.focus(); return; }
+  state.busy = true; render();
+  try {
+    const res = await generateScript({ ...state.draft, id: uid('pr'), topic });
+    state.project = res.project;
+    if (res.warning) toast(res.warning, 'warn', 7000); else toast('Script ready. Edit anything you like.', 'ok');
+    invalidate(); await persistNow();
+    state.busy = false; go('script');
+  } catch (e) {
+    state.busy = false; render();
+    toast(e.message || 'Something went wrong writing the script.', 'error', 7000);
+  }
 }
 
-// ---------- Step 2: Script ----------
-function select(value, options, onchange) {
-  return h('select', { onchange: (e) => onchange(e.target.value) }, ...options.map((o) => h('option', { value: o, selected: o === value }, label(o))));
+// ---------------------------------------------------------------- Step 2: script
+function sel(label, value, options, onchange, fmt = titleCase) {
+  return h('label', { class: 'mini' }, h('span', {}, label),
+    h('select', { onchange: (e) => onchange(e.target.value) }, ...options.map((o) => h('option', { value: o, selected: o === value }, fmt(o)))));
 }
 
 function scriptView() {
   const p = state.project;
-  const update = (i, patch) => { p.scenes[i] = normalizeScene({ ...p.scenes[i], ...patch }, i); invalidate(); persist(); };
-  const updateChar = (i, k, patch) => { const chars = p.scenes[i].characters.map((c, j) => (j === k ? { ...c, ...patch } : c)); update(i, { characters: chars }); };
   const est = estimateTimeline(p).duration;
+  const reRender = () => { touch(); render(); };
 
-  const sceneCard = (s, i) => {
-    const note = h('input', { placeholder: 'e.g. make it funnier, add a phone', class: 'grow' });
-    return h('article', { class: 'scene' },
-      h('header', {},
-        h('span', { class: 'badge' }, i === 0 ? 'Hook' : i === p.scenes.length - 1 ? 'Payoff' : `Scene ${i + 1}`),
-        h('div', { class: 'row tight' },
-          h('button', { class: 'icon-btn', title: 'Move up', disabled: i === 0, onclick: () => { [p.scenes[i - 1], p.scenes[i]] = [p.scenes[i], p.scenes[i - 1]]; invalidate(); persist(); render(); } }, '↑'),
-          h('button', { class: 'icon-btn', title: 'Move down', disabled: i === p.scenes.length - 1, onclick: () => { [p.scenes[i + 1], p.scenes[i]] = [p.scenes[i], p.scenes[i + 1]]; invalidate(); persist(); render(); } }, '↓'),
-          h('button', { class: 'icon-btn', title: 'Duplicate', onclick: () => { p.scenes.splice(i + 1, 0, normalizeScene({ ...s, id: uid('sc') }, i + 1)); invalidate(); persist(); render(); } }, '⧉'),
-          h('button', { class: 'icon-btn', title: 'Delete', disabled: p.scenes.length < 2, onclick: () => { p.scenes.splice(i, 1); invalidate(); persist(); render(); } }, '×'))),
-      h('textarea', { rows: 2, value: s.narration, oninput: (e) => update(i, { narration: e.target.value }) }),
-      h('div', { class: 'grid-fields' },
-        h('label', {}, 'On-screen text', h('input', { value: s.onScreenText, maxlength: 40, oninput: (e) => update(i, { onScreenText: e.target.value }) })),
-        h('label', {}, 'Prop', select(s.prop, PROPS, (v) => update(i, { prop: v }))),
-        h('label', {}, 'Camera', select(s.camera, CAMERAS, (v) => update(i, { camera: v }))),
-        h('label', {}, 'Sound', select(s.sfx, SFX, (v) => update(i, { sfx: v }))),
-        ...s.characters.flatMap((c, k) => [
-          h('label', {}, `${k === 0 ? 'Narrator' : 'Friend'} pose`, select(c.pose, POSES, (v) => updateChar(i, k, { pose: v }))),
-          h('label', {}, 'Face', select(c.expression, EXPRESSIONS, (v) => updateChar(i, k, { expression: v }))),
-        ]),
-      ),
-      h('div', { class: 'row' },
-        s.characters.length < 2
-          ? h('button', { class: 'btn ghost small', onclick: () => update(i, { characters: [{ ...s.characters[0], side: 'left' }, { pose: 'idle', expression: 'neutral', side: 'right' }] }) }, '+ Add a second stickman')
-          : h('button', { class: 'btn ghost small', onclick: () => update(i, { characters: [{ ...s.characters[0], side: 'center' }] }) }, '− Remove second stickman'),
-        note,
-        h('button', { class: 'btn small', onclick: async (e) => {
-          e.target.disabled = true; e.target.textContent = 'Rewriting…';
-          try { p.scenes[i] = await regenerateScene(p, i, note.value || 'make it better'); invalidate(); persist(); render(); toast('Scene rewritten', 'ok'); }
-          catch (err) { toast(`AI rewrite unavailable: ${err.message}`, 'error'); e.target.disabled = false; e.target.textContent = '↻ Redo scene'; }
-        } }, '↻ Redo scene')),
+  const cards = p.scenes.map((s, i) => {
+    const thumb = thumbCanvas(sceneOnly(p, i), { width: 120 });
+    const refresh = debounce(() => paintThumb(thumb, sceneOnly(p, i)), 150);
+    const update = (patch) => { p.scenes[i] = normalizeScene({ ...p.scenes[i], ...patch }, i); touch(); refresh(); };
+    const updateChar = (k, patch) => update({ characters: p.scenes[i].characters.map((c, j) => (j === k ? { ...c, ...patch } : c)) });
+    const note = h('input', { placeholder: 'Note for the AI, e.g. "funnier" or "add a phone"', 'aria-label': `Rewrite note for scene ${i + 1}` });
+    const tag = i === 0 ? 'Hook' : i === p.scenes.length - 1 ? 'Ending' : `Scene ${i + 1}`;
+
+    return h('article', { class: 'scene-card' },
+      h('div', { class: 'scene-thumb' }, thumb, h('span', { class: 'scene-tag' }, tag)),
+      h('div', { class: 'scene-body' },
+        h('label', { class: 'sr-only', for: `nar-${s.id}` }, `Narration for ${tag}`),
+        autoGrow(h('textarea', { id: `nar-${s.id}`, class: 'narration', rows: 1, value: s.narration, oninput: (e) => update({ narration: e.target.value || ' ' }) })),
+        h('div', { class: 'mini-grid' },
+          h('label', { class: 'mini wide' }, h('span', {}, 'Big text'), h('input', { value: s.onScreenText, maxlength: 40, oninput: (e) => update({ onScreenText: e.target.value }) })),
+          ...s.characters.flatMap((c, k) => [
+            sel(k === 0 ? 'Narrator does' : 'Friend does', c.pose, POSES, (v) => updateChar(k, { pose: v })),
+            sel('Face', c.expression, EXPRESSIONS, (v) => updateChar(k, { expression: v })),
+          ]),
+          sel('Prop', s.prop, PROPS, (v) => update({ prop: v }), (o) => (o === 'none' ? 'No prop' : titleCase(o))),
+          sel('Camera', s.camera, CAMERAS, (v) => update({ camera: v })),
+          sel('Sound', s.sfx, SFX, (v) => update({ sfx: v }), (o) => (o === 'none' ? 'Silent' : titleCase(o)))),
+        h('div', { class: 'scene-actions' },
+          s.characters.length < 2
+            ? h('button', { class: 'btn quiet sm', onclick: () => { update({ characters: [{ ...s.characters[0], side: 'left' }, { pose: 'idle', expression: 'neutral', side: 'right' }] }); render(); } }, '+ Friend')
+            : h('button', { class: 'btn quiet sm', onclick: () => { update({ characters: [{ ...s.characters[0], side: 'center' }] }); render(); } }, '− Friend'),
+          h('button', { class: 'btn quiet sm', 'aria-label': 'Move up', disabled: i === 0, onclick: () => { [p.scenes[i - 1], p.scenes[i]] = [p.scenes[i], p.scenes[i - 1]]; reRender(); } }, '↑'),
+          h('button', { class: 'btn quiet sm', 'aria-label': 'Move down', disabled: i === p.scenes.length - 1, onclick: () => { [p.scenes[i + 1], p.scenes[i]] = [p.scenes[i], p.scenes[i + 1]]; reRender(); } }, '↓'),
+          h('button', { class: 'btn quiet sm', onclick: () => { p.scenes.splice(i + 1, 0, normalizeScene({ ...s, id: uid('sc') }, i + 1)); reRender(); } }, 'Duplicate'),
+          h('button', { class: 'btn quiet sm danger', disabled: p.scenes.length < 2, onclick: () => { p.scenes.splice(i, 1); reRender(); } }, 'Delete'),
+          h('span', { class: 'spacer' }),
+          note,
+          h('button', { class: 'btn sm', onclick: async (e) => {
+            const b = e.currentTarget; b.disabled = true; b.textContent = 'Rewriting…';
+            try { p.scenes[i] = await regenerateScene(p, i, note.value || 'make it better'); touch(); render(); toast(`${tag} rewritten`, 'ok'); }
+            catch (err) { toast(`The AI couldn't rewrite this scene right now (${err.message}). Edit it by hand or try again in a minute.`, 'error', 7000); b.disabled = false; b.textContent = 'Rewrite with AI'; }
+          } }, 'Rewrite with AI'))),
     );
-  };
+  });
 
-  return h('section', { class: 'panel' },
-    h('div', { class: 'row spread' },
-      h('div', {},
-        h('input', { class: 'title-input', value: p.title, oninput: (e) => { p.title = e.target.value.slice(0, 80); persist(); } }),
-        h('p', { class: 'muted small' }, `${p.scenes.length} scenes · about ${Math.round(est)}s · ${THEME_DEFS[p.theme].label} · ${p.aspect}`)),
-      h('button', { class: 'btn primary', onclick: () => go('preview') }, 'Preview video →')),
-    ...p.scenes.map(sceneCard),
-    h('button', { class: 'btn ghost wide', onclick: () => { p.scenes.push(normalizeScene({ narration: 'New line…' }, p.scenes.length)); invalidate(); persist(); render(); } }, '+ Add scene'),
-    h('div', { class: 'actions' }, h('button', { class: 'btn primary big', onclick: () => go('preview') }, 'Preview video →')),
+  const set = (patch) => { Object.assign(p, normalizeProject({ ...p, ...patch })); touch(); render(); };
+
+  return h('div', { class: 'script-layout' },
+    h('section', { class: 'scenes' },
+      h('div', { class: 'section-head' },
+        h('h1', { class: 'hand page-title' }, 'Your script'),
+        h('p', { class: 'muted small' }, `${p.scenes.length} scenes, about ${Math.round(est)} seconds. Edit any line, pose or prop. The little previews update as you type.`)),
+      ...cards,
+      h('button', { class: 'add-scene', onclick: () => { p.scenes.push(normalizeScene({ narration: 'A new line for your video.', onScreenText: '' }, p.scenes.length)); reRender(); } }, '+ Add a scene')),
+    h('aside', { class: 'settings sheet' },
+      h('h2', { class: 'side-title' }, 'Video settings'),
+      chipGroup('Style', p.theme, Object.entries(THEME_DEFS).map(([k, t]) => [k, t.label]), (v) => set({ theme: v })),
+      chipGroup('Shape', p.aspect, [['9:16', '9:16'], ['16:9', '16:9'], ['1:1', '1:1']], (v) => set({ aspect: v })),
+      h('div', { class: 'field' }, h('span', { class: 'label' }, 'Voice'),
+        h('select', { onchange: (e) => set({ voice: e.target.value }) }, ...VOICES.map((v) => h('option', { value: v.id, selected: p.voice === v.id }, v.label)))),
+      chipGroup('Captions', p.captions ? p.captionPosition : 'off', [['bottom', 'Bottom'], ['middle', 'Middle'], ['off', 'Off']],
+        (v) => set(v === 'off' ? { captions: false } : { captions: true, captionPosition: v })),
+      p.captions ? chipGroup('Caption size', p.captionSize, [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']], (v) => set({ captionSize: v })) : null,
+      h('div', { class: 'toggles stack' },
+        toggle('Background music', p.music, (v) => set({ music: v })),
+        toggle('Progress bar', p.progress, (v) => set({ progress: v })),
+        toggle('"made with StickReel" tag', p.watermark, (v) => set({ watermark: v }))),
+      h('details', { class: 'more' }, h('summary', {}, 'Characters'), castEditor(p, () => { touch(); })),
+      h('button', { class: 'btn primary big block', onclick: () => go('preview') }, 'Preview video')),
   );
 }
 
-// ---------- Step 3: Preview & export ----------
-let raf = 0, audioSrc = null, audioCtx = null;
-function stopPlayback() {
-  cancelAnimationFrame(raf); raf = 0;
-  try { audioSrc?.stop(); } catch { /* already stopped */ }
-  audioSrc = null;
+function sceneOnly(p, i) {
+  return { ...p, progress: false, watermark: false, scenes: [p.scenes[i]] };
 }
 
-async function ensureVoicedTimeline(progressEl) {
+// ---------------------------------------------------------------- Step 3: preview & export
+async function ensureVoicedTimeline(onStatus) {
   if (state.timeline) return state.timeline;
-  const unsub = onVoiceProgress((d) => { if (progressEl) progressEl.textContent = `Downloading voice model… ${Math.round(d.progress || 0)}%`; });
-  try {
-    state.timeline = await buildTimeline(state.project, { onProgress: (f, msg) => { if (progressEl) progressEl.textContent = msg; } });
-  } finally { unsub(); }
+  const off = onVoiceProgress((d) => onStatus?.(`Downloading the voice (first time only) ${Math.round(d.progress || 0)}%`));
+  try { state.timeline = await buildTimeline(state.project, { onProgress: (f, msg) => onStatus?.(msg) }); }
+  finally { off(); }
   return state.timeline;
 }
 
 function previewView() {
   const p = state.project;
   const L = layoutFor(p);
-  const canvas = h('canvas', { width: L.W, height: L.H, class: `player ${L.vertical ? 'vertical' : ''}` });
+  const canvas = h('canvas', { width: L.W, height: L.H, class: `player ${L.vertical ? 'tall' : ''}`, 'aria-label': 'Video preview' });
   const ctx = canvas.getContext('2d');
   let timeline = state.timeline || estimateTimeline(p);
-  let t = 0, playing = false;
-  const status = h('span', { class: 'muted small' }, state.timeline ? 'Voice ready' : 'Silent draft preview — press Play to add voice');
-  const scrub = h('input', { type: 'range', min: 0, max: timeline.duration, step: 0.01, value: 0, class: 'grow' });
-  const clock = h('span', { class: 'mono small' }, `0:00 / ${fmt(timeline.duration)}`);
-  const playBtn = h('button', { class: 'btn primary' }, '▶ Play');
+  let t = Math.min(1, timeline.duration / 2), playing = false, raf = 0, audioCtx = null, src = null;
 
-  const draw = () => { renderFrame(ctx, p, timeline, t); scrub.value = t; clock.textContent = `${fmt(t)} / ${fmt(timeline.duration)}`; };
-  t = Math.min(1, timeline.duration / 2); // poster frame shows the hook
+  const status = h('p', { class: 'tiny muted status' }, state.timeline ? '' : 'Silent draft. Press Play to add the voice and music.');
+  const scrub = h('input', { type: 'range', min: 0, max: timeline.duration, step: 0.01, value: t, 'aria-label': 'Seek' });
+  const clock = h('span', { class: 'clock' }, '');
+  const playBtn = h('button', { class: 'btn primary play', 'aria-label': 'Play' }, '▶');
+
+  const draw = () => { renderFrame(ctx, p, timeline, t); scrub.value = t; clock.textContent = `${fmtTime(t)} / ${fmtTime(timeline.duration)}`; };
   ensureFonts().then(draw);
 
-  scrub.oninput = () => { t = +scrub.value; if (playing) startAudio(); draw(); };
-
+  const stopAudio = () => { try { src?.stop(); } catch { /* noop */ } src = null; };
   const startAudio = () => {
-    try { audioSrc?.stop(); } catch { /* noop */ }
+    stopAudio();
     if (!state.audio) return;
     audioCtx ||= new AudioContext();
-    audioSrc = audioCtx.createBufferSource(); audioSrc.buffer = state.audio; audioSrc.connect(audioCtx.destination);
-    audioSrc.start(0, t);
+    src = audioCtx.createBufferSource(); src.buffer = state.audio; src.connect(audioCtx.destination); src.start(0, t);
   };
+  const pause = () => { playing = false; cancelAnimationFrame(raf); stopAudio(); playBtn.textContent = '▶'; playBtn.setAttribute('aria-label', 'Play'); };
 
-  playBtn.onclick = async () => {
-    if (playing) { playing = false; stopPlayback(); playBtn.textContent = '▶ Play'; return; }
+  const play = async () => {
     playBtn.disabled = true;
     try {
-      timeline = await ensureVoicedTimeline(status);
+      timeline = await ensureVoicedTimeline((m) => { status.textContent = m; });
       if (!state.audio) { status.textContent = 'Mixing audio…'; state.audio = await mixAudio(p, timeline, topicHue(p.topic || p.title)); }
-      status.textContent = timeline.scenes.some((s) => s.clip) ? 'Voice ready' : 'No voice (captions + music)';
+      status.textContent = timeline.scenes.some((s) => s.clip) ? '' : 'No voice in this video: captions and music only.';
       scrub.max = timeline.duration;
-    } catch (e) { toast(`Voice unavailable, previewing silent: ${e.message}`, 'warn'); }
+    } catch (e) { status.textContent = `Playing without voice (${e.message}).`; }
     playBtn.disabled = false;
     if (t >= timeline.duration - 0.05) t = 0;
-    playing = true; playBtn.textContent = '❚❚ Pause';
+    playing = true; playBtn.textContent = '❚❚'; playBtn.setAttribute('aria-label', 'Pause');
     startAudio();
     let last = performance.now();
     const loop = (now) => {
       t += (now - last) / 1000; last = now;
-      if (t >= timeline.duration) { t = timeline.duration; draw(); playing = false; playBtn.textContent = '▶ Play'; stopPlayback(); return; }
+      if (t >= timeline.duration) { t = timeline.duration; draw(); pause(); return; }
       draw(); raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
   };
+  playBtn.onclick = () => (playing ? pause() : play());
+  scrub.oninput = () => { t = +scrub.value; if (playing) startAudio(); draw(); };
 
-  const strip = h('div', { class: 'strip' }, ...timeline.scenes.map((seg) => {
-    const c = h('canvas', { width: L.W, height: L.H, class: 'strip-thumb', title: seg.scene.narration });
-    requestAnimationFrame(() => renderFrame(c.getContext('2d'), p, timeline, Math.min(seg.end - 0.05, seg.start + 0.9)));
-    return h('button', { class: 'strip-item', onclick: () => { t = Math.min(seg.end - 0.05, seg.start + 0.8); if (playing) startAudio(); draw(); } }, c, h('span', { class: 'small' }, `${seg.index + 1}`));
-  }));
+  const onKey = (e) => {
+    if (e.target.closest('input, textarea, select')) return;
+    if (e.code === 'Space') { e.preventDefault(); playBtn.click(); }
+    if (e.key === 'ArrowRight') { t = Math.min(timeline.duration, t + 2); if (playing) startAudio(); draw(); }
+    if (e.key === 'ArrowLeft') { t = Math.max(0, t - 2); if (playing) startAudio(); draw(); }
+  };
+  document.addEventListener('keydown', onKey);
+  teardown = () => { pause(); document.removeEventListener('keydown', onKey); audioCtx?.close(); };
 
-  // export
-  const bar = h('div', { class: 'progress' }, h('div', { class: 'fill' }));
-  const exportStatus = h('p', { class: 'small muted' }, 'Renders on your device — free, private, no queue.');
-  const out = h('div', { class: 'export-out' });
+  const strip = h('div', { class: 'strip' }, ...timeline.scenes.map((seg) =>
+    h('button', { class: 'strip-item', title: seg.scene.narration, onclick: () => { t = Math.min(seg.end - 0.05, seg.start + 0.8); if (playing) startAudio(); draw(); } },
+      thumbCanvas(p, { width: 64, timeline, at: Math.min(seg.end - 0.05, seg.start + 0.9) }), h('span', { class: 'tiny' }, seg.index + 1))));
+
+  // ---- export panel
+  const bar = h('div', { class: 'progress', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': 0 }, h('div', { class: 'fill' }));
+  const exportStatus = h('p', { class: 'tiny muted' }, 'Your device makes the video, so it’s free and nothing is uploaded.');
+  const result = h('div', { class: 'result' });
   let abort = null;
-  const exportBtn = h('button', { class: 'btn primary big', onclick: async () => {
+  const qualitySel = chipGroup('Quality', p.quality, [['1080p', '1080p'], ['720p', '720p (faster)']], (v) => { p.quality = v; touch(); qualitySel.querySelectorAll('.chip').forEach((c, i) => c.setAttribute('aria-pressed', String((i === 0 ? '1080p' : '720p') === v))); });
+  const exportBtn = h('button', { class: 'btn primary big block', onclick: async () => {
     if (abort) { abort.abort(); return; }
     abort = new AbortController();
-    exportBtn.textContent = 'Cancel'; out.replaceChildren();
-    stopPlayback(); playing = false; playBtn.textContent = '▶ Play';
+    exportBtn.textContent = 'Cancel'; result.replaceChildren(); pause();
     try {
-      const tl = await ensureVoicedTimeline(exportStatus);
+      const tl = await ensureVoicedTimeline((m) => { exportStatus.textContent = m; });
       const started = performance.now();
-      const res = await exportVideo(p, tl, { signal: abort.signal, onProgress: (f, msg) => { bar.firstChild.style.width = `${Math.round(f * 100)}%`; exportStatus.textContent = msg; } });
+      const res = await exportVideo(p, tl, { signal: abort.signal, onProgress: (f, msg) => {
+        bar.firstChild.style.width = `${Math.round(f * 100)}%`; bar.setAttribute('aria-valuenow', Math.round(f * 100)); exportStatus.textContent = msg;
+      } });
+      window.__lastExport = res;
+      const name = `${slug(p.title)}.${res.ext}`;
       const url = URL.createObjectURL(res.blob);
-      const name = `${(p.title || 'stickreel').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').toLowerCase() || 'stickreel'}.${res.ext}`;
-      exportStatus.textContent = `Done in ${((performance.now() - started) / 1000).toFixed(1)}s · ${(res.blob.size / 1048576).toFixed(1)} MB · ${res.ext.toUpperCase()}`;
-      window.__lastExport = res; // used by automated tests
-      const video = h('video', { src: url, controls: true, class: `result ${L.vertical ? 'vertical' : ''}` });
-      const shareBtn = navigator.canShare?.({ files: [new File([res.blob], name, { type: res.mime })] })
-        ? h('button', { class: 'btn', onclick: () => navigator.share({ files: [new File([res.blob], name, { type: res.mime })], title: p.title }).catch(() => {}) }, 'Share…') : null;
-      out.replaceChildren(video, h('div', { class: 'row' }, h('a', { class: 'btn primary', href: url, download: name }, `⬇ Download ${res.ext.toUpperCase()}`), shareBtn));
-      toast('Your video is ready!', 'ok');
+      exportStatus.textContent = `Made in ${((performance.now() - started) / 1000).toFixed(0)} s, ${(res.blob.size / 1048576).toFixed(1)} MB ${res.ext.toUpperCase()}.`;
+      const file = new File([res.blob], name, { type: res.mime });
+      result.replaceChildren(
+        h('video', { src: url, controls: true, playsinline: true, class: L.vertical ? 'tall' : '' }),
+        h('a', { class: 'btn primary block', href: url, download: name }, `Download ${res.ext.toUpperCase()}`),
+        navigator.canShare?.({ files: [file] }) ? h('button', { class: 'btn block', onclick: () => navigator.share({ files: [file], title: p.title }).catch(() => {}) }, 'Share') : null,
+      );
+      toast('Your video is ready.', 'ok');
     } catch (e) {
-      if (e.name === 'AbortError') exportStatus.textContent = 'Cancelled.';
-      else { console.error(e); exportStatus.textContent = `Export failed: ${e.message}`; toast(`Export failed: ${e.message}`, 'error'); }
-    } finally { abort = null; exportBtn.textContent = '🎬 Export video'; }
-  } }, '🎬 Export video');
+      if (e.name === 'AbortError') exportStatus.textContent = 'Export cancelled.';
+      else { console.error(e); exportStatus.textContent = `Export stopped: ${e.message}. Try 720p, or close other tabs and try again.`; toast('Export stopped. See the note under the button.', 'error'); }
+    } finally { abort = null; exportBtn.textContent = 'Make the MP4'; bar.firstChild.style.width = '0%'; }
+  } }, 'Make the MP4');
 
-  return h('section', { class: 'panel preview' },
-    h('div', { class: 'row spread' },
-      h('button', { class: 'btn ghost', onclick: () => go('script') }, '← Edit script'),
-      h('strong', {}, p.title)),
-    h('div', { class: 'preview-grid' },
-      h('div', { class: 'stage' }, canvas,
-        h('div', { class: 'row controls' }, playBtn, scrub, clock), status),
-      h('aside', { class: 'side' },
-        h('h3', {}, 'Scenes'), strip,
-        h('h3', {}, 'Export'), exportBtn, bar, exportStatus, out)),
+  const extras = h('div', { class: 'extras' },
+    h('button', { class: 'btn sm', onclick: async () => {
+      await ensureFonts();
+      const c = h('canvas', { width: L.W, height: L.H });
+      renderFrame(c.getContext('2d'), { ...p, progress: false, captions: false }, estimateTimeline(p), 1.2);
+      c.toBlob((b) => download(b, `${slug(p.title)}-thumbnail.png`), 'image/png');
+    } }, 'Thumbnail PNG'),
+    h('button', { class: 'btn sm', onclick: async () => {
+      const tl = state.timeline || estimateTimeline(p);
+      download(new Blob([toSRT(tl)], { type: 'text/plain' }), `${slug(p.title)}.srt`);
+      if (!state.timeline) toast('These subtitles use estimated timing. Press Play first for timing that matches the voice.', 'warn', 6000);
+    } }, 'Subtitles (.srt)'),
+    h('button', { class: 'btn sm', onclick: () => download(new Blob([JSON.stringify(p, null, 2)], { type: 'application/json' }), `${slug(p.title)}.stickreel.json`) }, 'Project file'));
+
+  return h('div', { class: 'preview-layout' },
+    h('section', { class: 'stage' },
+      canvas,
+      h('div', { class: 'controls' }, playBtn, scrub, clock),
+      status,
+      h('div', { class: 'strip-wrap' }, h('span', { class: 'tiny muted' }, 'Jump to scene'), strip)),
+    h('aside', { class: 'export sheet' },
+      h('h2', { class: 'side-title' }, 'Export'),
+      qualitySel, exportBtn, bar, exportStatus, result,
+      h('h3', { class: 'side-sub' }, 'Also download'), extras,
+      h('button', { class: 'btn quiet block', onclick: () => go('script') }, 'Back to the script')),
   );
 }
 
-// ---------- boot ----------
-document.querySelectorAll('.step').forEach((el) => el.addEventListener('click', () => { if (!el.disabled) go(el.dataset.step); }));
-const params = new URLSearchParams(location.search);
-if (params.get('topic')) state.draft.topic = params.get('topic').slice(0, 200);
-window.__stickreel = { state, go, render }; // handy for debugging & tests
-render();
+// ---------------------------------------------------------------- boot
+function boot() {
+  document.querySelectorAll('[data-step]').forEach((el) => el.addEventListener('click', () => { if (!el.disabled) go(el.dataset.step); }));
+  $('#open-library').addEventListener('click', openLibrary);
+  $('#library-close').addEventListener('click', closeLibrary);
+  $('#library-scrim').addEventListener('click', closeLibrary);
+  $('#import-file').addEventListener('change', (e) => { const f = e.target.files?.[0]; if (f) importProject(f); e.target.value = ''; });
+  $('#new-video').addEventListener('click', () => { state.project = null; invalidate(); state.draft = normalizeProject({ ...loadPrefs(), topic: '' }); closeLibrary(); go('idea'); });
+  $('#project-title').addEventListener('input', (e) => { if (state.project) { state.project.title = e.target.value.slice(0, 80) || 'Untitled video'; markSaved('Saving…'); persist(); } });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && state.libraryOpen) closeLibrary();
+    if ((e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); persistNow(); toast('Saved on this device', 'ok', 1800); }
+  });
+  window.addEventListener('error', (e) => { console.error(e.error || e.message); toast('Something went wrong on this page. Your work is saved; reload if things look stuck.', 'error', 7000); });
+  window.addEventListener('unhandledrejection', (e) => { console.error(e.reason); });
+
+  const params = new URLSearchParams(location.search);
+  if (params.get('topic')) state.draft.topic = params.get('topic').slice(0, 200);
+  if (params.get('format') && FORMATS[params.get('format')]) state.draft.format = params.get('format');
+  render();
+  if (params.get('topic') && params.get('go') === '1') onGenerate();
+}
+boot();

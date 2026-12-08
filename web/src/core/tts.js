@@ -2,13 +2,13 @@
 // Default provider = Kokoro in a Web Worker (free, private, offline after first load).
 
 export const VOICES = [
-  { id: 'af_heart', label: 'Heart — warm (US, female)', lang: 'en' },
-  { id: 'af_bella', label: 'Bella — bright (US, female)', lang: 'en' },
-  { id: 'am_michael', label: 'Michael — calm (US, male)', lang: 'en' },
-  { id: 'am_fenrir', label: 'Fenrir — energetic (US, male)', lang: 'en' },
-  { id: 'bf_emma', label: 'Emma — clear (UK, female)', lang: 'en' },
-  { id: 'bm_george', label: 'George — narrator (UK, male)', lang: 'en' },
-  { id: 'none', label: 'No voice (captions + music only)', lang: '*' },
+  { id: 'af_heart', label: 'Heart: warm, US female', lang: 'en' },
+  { id: 'af_bella', label: 'Bella: bright, US female', lang: 'en' },
+  { id: 'am_michael', label: 'Michael: calm, US male', lang: 'en' },
+  { id: 'am_fenrir', label: 'Fenrir: energetic, US male', lang: 'en' },
+  { id: 'bf_emma', label: 'Emma: clear, UK female', lang: 'en' },
+  { id: 'bm_george', label: 'George: storyteller, UK male', lang: 'en' },
+  { id: 'none', label: 'No voice (captions and music)', lang: '*' },
 ];
 
 let worker = null;
@@ -47,11 +47,11 @@ export const onVoiceProgress = (fn) => { listeners.add(fn); return () => listene
 export const loadVoiceModel = () => call({ type: 'load' });
 
 const cache = new Map();
-export async function speak(text, voice) {
+export async function speak(text, voice, speed = 1) {
   if (!voice || voice === 'none') return null;
-  const key = `${voice}|${text}`;
+  const key = `${voice}|${speed}|${text}`;
   if (cache.has(key)) return cache.get(key);
-  const res = await call({ type: 'speak', text, voice });
+  const res = await call({ type: 'speak', text, voice, speed });
   const out = { samples: res.audio, sampleRate: res.sampleRate };
   cache.set(key, out);
   return out;

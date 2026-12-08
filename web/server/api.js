@@ -18,11 +18,8 @@ export default {
       if (url.pathname === '/api/health') return json({ ok: true, providers: activeProviders(env).map((p) => p.name) }, 200, cors);
       if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405, cors);
 
-      const ip = request.headers.get('cf-connecting-ip') || 'anon';
-      if (env.LIMITER) {
-        const { success } = await env.LIMITER.limit({ key: ip });
-        if (!success) return json({ error: 'Too many requests — try again in a minute.' }, 429, cors);
-      }
+      const ip = request.headers.get('cf-connecting-ip') || (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'anon';
+      if (!(await allow(ip, env))) return json({ error: 'Too many requests. Wait a minute and try again.' }, 429, cors);
       const body = await request.json().catch(() => ({}));
       if (env.TURNSTILE_SECRET && !(await verifyTurnstile(body.turnstileToken, ip, env))) return json({ error: 'Bot check failed' }, 403, cors);
 
@@ -44,16 +41,18 @@ async function handleScript(body, env, ctx, cors) {
   const length = [30, 45, 60, 90].includes(+body.length) ? +body.length : 30;
   const language = body.language === 'hi' ? 'hi' : 'en';
   const tone = String(body.tone || 'curious, punchy, friendly').slice(0, 60);
+  const format = FORMAT_RULES[body.format] ? body.format : 'explainer';
 
   // Cache identical requests for a day: saves free quota when many users try the same example topic.
-  const cacheKey = new Request(`https://cache.stickreel/script?${new URLSearchParams({ topic: topic.toLowerCase(), length, language, tone, v: '1' })}`);
+  const cacheKey = new Request(`https://cache.stickreel/script?${new URLSearchParams({ topic: topic.toLowerCase(), length, language, tone, format, v: '2' })}`);
   const cache = typeof caches !== 'undefined' && caches.default ? caches.default : null; // Cloudflare only
   const hit = cache ? await cache.match(cacheKey) : null;
   if (hit) return new Response(hit.body, { headers: { ...JSON_HEADERS, ...cors, 'x-cache': 'HIT' } });
 
   const scenes = Math.max(4, Math.min(18, Math.round(length / 5)));
   const words = Math.round(length * (language === 'hi' ? 2.2 : 2.5));
-  const { data, provider } = await complete(env, systemPrompt(language), userPrompt({ topic, length, scenes, words, tone }));
+  const { data, provider } = await complete(env, systemPrompt(language), userPrompt({ topic, length, scenes, words, tone, format }));
+  if (data?.error === 'unsafe') return json({ error: 'That topic isn\'t something StickReel can make a video about. Try a different one.' }, 422, cors);
   const project = sanitizeProject(data, scenes);
   const res = json({ project, provider }, 200, cors);
   if (cache) ctx?.waitUntil?.(cache.put(cacheKey, new Response(JSON.stringify({ project, provider }), { headers: { ...JSON_HEADERS, 'cache-control': 'public, max-age=86400' } })));
@@ -75,6 +74,14 @@ async function handleScene(body, env, cors) {
 }
 
 // ---------------- prompts ----------------
+
+const FORMAT_RULES = {
+  explainer: 'EXPLAINER. Teach one idea in clear steps with a stickman protagonist.',
+  story: 'STORY TIME. A mini story with a named stickman character, a problem, a turning point and a lesson.',
+  versus: 'A vs B. Use TWO characters in most scenes (left = option A, right = option B). Compare fairly, end with a verdict.',
+  myth: 'MYTH vs FACT. Bust 2-3 common myths, each with a short correct fact. Use facepalm / cross / check props.',
+  top5: 'TOP 5 COUNTDOWN. Hook, then items #5 down to #1 (onScreenText "#5" ... "#1"), then a short payoff.',
+};
 
 function systemPrompt(language) {
   return `You are a viral short-form video scriptwriter and storyboard artist for STICKMAN explainer videos (Reels / Shorts / TikTok).
@@ -102,13 +109,14 @@ Rules:
 - Pick poses, expressions and props that literally act out the narration. Vary them between scenes.
 - Use "shake" only for dramatic moments. Use sfx sparingly (about half the scenes "none").
 - Plain, simple words. No emojis. No hashtags. Never invent statistics; if unsure, stay general.
+- If the topic asks for hateful, sexual, violent-instructional or otherwise harmful content, return exactly {"error":"unsafe"} instead.
 - ${language === 'hi'
     ? 'Write title, narration and onScreenText in natural conversational Hindi using Devanagari script (Hinglish words are fine where people really use them). Enum values stay in English.'
     : 'Write in natural conversational English.'}`;
 }
 
-function userPrompt({ topic, length, scenes, words, tone }) {
-  return `Topic: "${topic}"\nTarget length: ${length} seconds (about ${words} spoken words total).\nNumber of scenes: exactly ${scenes}.\nTone: ${tone}.\nReturn the JSON now.`;
+function userPrompt({ topic, length, scenes, words, tone, format = 'explainer' }) {
+  return `Format: ${FORMAT_RULES[format]}\nTopic: "${topic}"\nTarget length: ${length} seconds (about ${words} spoken words total).\nNumber of scenes: exactly ${scenes}.\nTone: ${tone}.\nReturn the JSON now.`;
 }
 
 // ---------------- providers (all have free tiers) ----------------
@@ -247,4 +255,28 @@ async function verifyTurnstile(token, ip, env) {
   form.append('secret', env.TURNSTILE_SECRET); form.append('response', token); form.append('remoteip', ip);
   const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form });
   return (await r.json()).success === true;
+}
+
+// ---------------- rate limiting ----------------
+// Cloudflare: native LIMITER binding. Vercel/other: Upstash Redis REST (free tier) if configured,
+// else a best-effort in-memory window per server instance.
+const memHits = new Map();
+async function allow(ip, env, limit = 8, windowSec = 60) {
+  if (env.LIMITER) return (await env.LIMITER.limit({ key: ip })).success;
+  const bucket = `rl:${ip}:${Math.floor(Date.now() / 1000 / windowSec)}`;
+  if (env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN) {
+    try {
+      const r = await fetch(`${env.UPSTASH_REDIS_REST_URL}/pipeline`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${env.UPSTASH_REDIS_REST_TOKEN}`, 'content-type': 'application/json' },
+        body: JSON.stringify([['INCR', bucket], ['EXPIRE', bucket, String(windowSec * 2)]]),
+      });
+      const [incr] = await r.json();
+      return (incr?.result ?? 0) <= limit;
+    } catch { /* fall through to memory */ }
+  }
+  const n = (memHits.get(bucket) || 0) + 1;
+  memHits.set(bucket, n);
+  if (memHits.size > 5000) memHits.clear();
+  return n <= limit;
 }

@@ -24,7 +24,7 @@ function noiseTexture(color, alpha, density) {
 export const THEME_DEFS = {
   chalkboard: {
     label: 'Chalkboard',
-    blurb: 'White chalk on a green board — classic explainer.',
+    blurb: 'White chalk on a green board. Good for lessons.',
     ink: '#f4f1e8',
     style: { boil: true, chalk: true, glow: false, headFill: '#24332d', shadow: 'rgba(0,0,0,0.25)', muted: '#9fb3a8' },
     accent: (h) => `hsl(${h} 85% 70%)`,
@@ -44,7 +44,7 @@ export const THEME_DEFS = {
   },
   paper: {
     label: 'Paper Doodle',
-    blurb: 'Ink doodles on warm notebook paper.',
+    blurb: 'Pen doodles on notebook paper. Good for stories.',
     ink: '#1d1d1f',
     style: { boil: true, chalk: false, glow: false, headFill: '#fbf6ea', shadow: 'rgba(60,40,10,0.15)', muted: '#9a8f78' },
     accent: (h) => `hsl(${h} 80% 55%)`,
@@ -62,7 +62,7 @@ export const THEME_DEFS = {
   },
   neon: {
     label: 'Neon Night',
-    blurb: 'Glowing figures on a retro grid — punchy for Shorts.',
+    blurb: 'Glowing lines on a retro grid. Good for tech and hype.',
     ink: '#7df9ff',
     style: { boil: false, chalk: false, glow: true, headFill: '#0d0d22', shadow: 'rgba(125,249,255,0.12)', muted: '#4b4b8f' },
     accent: (h) => `hsl(${h} 100% 62%)`,

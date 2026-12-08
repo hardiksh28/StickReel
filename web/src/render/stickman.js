@@ -148,6 +148,7 @@ export function drawStickman(ctx, o) {
   ctx.strokeStyle = ink; ctx.lineWidth = lw; ctx.stroke();
   ctx.shadowBlur = 0;
   drawFace(ctx, hx, hy, hr, o.expression, o.mouth || 0, ink, t, p.tilt, o.accent);
+  if (o.accessory && o.accessory !== 'none') drawAccessory(ctx, o.accessory, pts, hr, p.tilt, ink, o.accent, k);
   ctx.restore();
   return pts;
 }
@@ -201,3 +202,57 @@ function drawFace(ctx, x, y, r, expr, mouth, ink, t, tilt, accent) {
 }
 
 export const FIGURE_HEIGHT = BONES.thigh + BONES.shin + BONES.torso + BONES.neck + BONES.head * 2;
+
+
+// Accessories give each character an identity at almost no cost: drawn in head space.
+function drawAccessory(ctx, kind, pts, r, tilt, ink, accent, k) {
+  const [hx, hy] = pts.head;
+  ctx.save();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (kind === 'tie') {
+    const [nx, ny] = pts.neck, [sx, sy] = pts.shoulder;
+    const dx = sx - nx, dy = sy - ny;
+    ctx.fillStyle = accent; ctx.strokeStyle = ink; ctx.lineWidth = 3 * k;
+    ctx.beginPath();
+    ctx.moveTo(nx - 9 * k, ny + 2 * k); ctx.lineTo(nx + 9 * k, ny + 2 * k);
+    ctx.lineTo(nx + dx * 2.6 + 12 * k, ny + dy * 2.6); ctx.lineTo(nx + dx * 3.3, ny + dy * 3.3 + 10 * k);
+    ctx.lineTo(nx + dx * 2.6 - 12 * k, ny + dy * 2.6); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore(); return;
+  }
+  ctx.translate(hx, hy); ctx.rotate(-tilt * 0.6);
+  ctx.strokeStyle = ink; ctx.fillStyle = accent; ctx.lineWidth = r * 0.12;
+  switch (kind) {
+    case 'cap':
+      ctx.beginPath(); ctx.arc(0, -r * 0.25, r * 1.02, Math.PI * 1.08, Math.PI * 1.92); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(r * 0.55, -r * 0.6); ctx.quadraticCurveTo(r * 1.5, -r * 0.62, r * 1.65, -r * 0.42); ctx.stroke();
+      break;
+    case 'glasses':
+      ctx.lineWidth = r * 0.08; ctx.fillStyle = 'rgba(255,255,255,0.15)';
+      for (const sx of [-1, 1]) { ctx.beginPath(); ctx.arc(sx * r * 0.36, -r * 0.12, r * 0.24, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+      ctx.beginPath(); ctx.moveTo(-r * 0.12, -r * 0.14); ctx.lineTo(r * 0.12, -r * 0.14); ctx.stroke();
+      break;
+    case 'bow':
+      ctx.save(); ctx.translate(r * 0.62, -r * 0.82); ctx.rotate(0.4);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-r * 0.45, -r * 0.28); ctx.lineTo(-r * 0.45, r * 0.28); ctx.closePath();
+      ctx.moveTo(0, 0); ctx.lineTo(r * 0.45, -r * 0.28); ctx.lineTo(r * 0.45, r * 0.28); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.1, 0, Math.PI * 2); ctx.fillStyle = ink; ctx.fill(); ctx.restore();
+      break;
+    case 'crown':
+      ctx.beginPath(); ctx.moveTo(-r * 0.6, -r * 0.85); ctx.lineTo(-r * 0.6, -r * 1.45); ctx.lineTo(-r * 0.3, -r * 1.12); ctx.lineTo(0, -r * 1.55);
+      ctx.lineTo(r * 0.3, -r * 1.12); ctx.lineTo(r * 0.6, -r * 1.45); ctx.lineTo(r * 0.6, -r * 0.85); ctx.closePath(); ctx.fill(); ctx.stroke();
+      break;
+    case 'headphones':
+      ctx.lineWidth = r * 0.14;
+      ctx.beginPath(); ctx.arc(0, 0, r * 1.18, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+      for (const sx of [-1, 1]) { ctx.beginPath(); ctx.roundRect(sx * r * 1.12 - r * 0.2, -r * 0.3, r * 0.4, r * 0.62, r * 0.15); ctx.fill(); ctx.stroke(); }
+      break;
+    case 'hair':
+      ctx.lineWidth = r * 0.12;
+      ctx.beginPath();
+      for (let i = -3; i <= 3; i++) { const a = -Math.PI / 2 + i * 0.28; ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r); ctx.lineTo(Math.cos(a) * r * 1.38, Math.sin(a) * r * 1.38 - r * 0.05); }
+      ctx.stroke();
+      break;
+    default: break;
+  }
+  ctx.restore();
+}
