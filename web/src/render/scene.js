@@ -135,7 +135,10 @@ export function renderFrame(ctx, project, timeline, t) {
   ctx.save();
   cameraTransform(ctx, s.camera, local, dur, L.W, L.H, seg.index);
 
-  // characters
+  // characters (slightly smaller and further apart when two share the frame)
+  const duo = s.characters.length > 1;
+  const kChar = duo ? L.k * 0.86 : L.k;
+  const sideX = duo ? { left: L.W * (L.vertical ? 0.26 : 0.3), center: L.W * 0.5, right: L.W * (L.vertical ? 0.74 : 0.7) } : L.sideX;
   const inks = [theme.ink, theme.secondInk(hue)];
   const mouth = isSpeaking(seg, t);
   s.characters.forEach((c, i) => {
@@ -143,10 +146,10 @@ export function renderFrame(ctx, project, timeline, t) {
     // blend from the previous scene's matching character for smooth motion
     const pc = prev?.scene.characters[i];
     if (pc && local < 0.35) p = blendPose(getPose(pc.pose, t - prev.start), p, easeInOut(local / 0.35));
-    const prevX = pc ? L.sideX[pc.side] : L.sideX[c.side];
-    const x = local < 0.45 ? prevX + (L.sideX[c.side] - prevX) * easeInOut(local / 0.45) : L.sideX[c.side];
+    const prevX = pc ? L.sideX[pc.side] : sideX[c.side];
+    const x = local < 0.45 ? prevX + (sideX[c.side] - prevX) * easeInOut(local / 0.45) : sideX[c.side];
     drawStickman(ctx, {
-      x, groundY: L.groundY, scale: L.k, pose: p, expression: c.expression,
+      x, groundY: L.groundY, scale: kChar, pose: p, expression: c.expression,
       mouth: i === 0 ? mouth : 0, ink: c.color || project.cast?.[i]?.color || inks[i % 2], accent, t, style: theme.style, seed: i * 101,
       accessory: project.cast?.[i]?.accessory,
     });
@@ -160,7 +163,7 @@ export function renderFrame(ctx, project, timeline, t) {
     const px = Math.max(L.W * 0.15, Math.min(L.W * 0.85, baseX));
     const py = Math.max(L.titleY + L.H * 0.17, L.groundY - L.k * 450) + Math.sin(t * 2.2) * L.k * 14;
     const pop = easeOutBack(clamp01((local - 0.25) / 0.35));
-    if (pop > 0) drawProp(ctx, s.prop, px, py, L.k * 190 * pop, theme.ink, accent, theme.style.glow ? 1 : 1.1);
+    if (pop > 0) drawProp(ctx, s.prop, px, py - (duo ? L.k * 40 : 0), L.k * (duo ? 140 : 190) * pop, theme.ink, accent, theme.style.glow ? 1 : 1.1);
   }
   ctx.restore();
 
