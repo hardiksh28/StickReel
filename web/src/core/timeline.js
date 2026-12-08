@@ -9,13 +9,23 @@ const WPS = { en: 2.6, hi: 2.2 }; // words/sec when there is no voice
 export async function buildTimeline(project, { onProgress } = {}) {
   const scenes = [];
   let t = LEAD_IN;
-  for (let i = 0; i < project.scenes.length; i++) {
-    const s = project.scenes[i];
-    onProgress?.(i / project.scenes.length, `Voicing scene ${i + 1}/${project.scenes.length}`);
-    let clip = null;
-    try { clip = await speak(s.narration, project.voice, project.voiceSpeed || 1); } catch (e) {
-      console.warn('[timeline] voice failed, continuing silent:', e.message);
+  // Fetch voices with limited parallelism (online voices are network-bound; on-device ones queue in the worker).
+  const n = project.scenes.length;
+  const clips = new Array(n).fill(null);
+  let done = 0, next = 0, failed = 0;
+  const worker = async () => {
+    while (next < n) {
+      const i = next++;
+      try { clips[i] = await speak(project.scenes[i].narration, project.voice, project.voiceSpeed || 1, project.language); }
+      catch (e) { failed++; console.warn('[timeline] voice failed, scene stays silent:', e.message); }
+      onProgress?.(++done / n, `Voicing scene ${done} of ${n}`);
     }
+  };
+  if (project.voice && project.voice !== 'none') await Promise.all([worker(), worker(), worker()]);
+  if (failed) onProgress?.(1, `${failed} scene(s) couldn't be voiced and will be silent`);
+  for (let i = 0; i < n; i++) {
+    const s = project.scenes[i];
+    const clip = clips[i];
     const words = s.narration.split(/\s+/).filter(Boolean).length;
     const speech = clip ? clip.samples.length / clip.sampleRate : Math.max(1.6, words / (WPS[project.language] || 2.6));
     const start = i === 0 ? 0 : t - GAP / 2;

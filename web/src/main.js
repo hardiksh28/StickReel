@@ -7,7 +7,7 @@ import {
   normalizeProject, normalizeScene, POSES, EXPRESSIONS, PROPS, CAMERAS, SFX, LENGTHS, ACCESSORIES, FORMATS, uid,
 } from './core/schema.js';
 import { generateScript, regenerateScene } from './core/scriptgen.js';
-import { VOICES, speak, onVoiceProgress } from './core/tts.js';
+import { VOICES, speak, onVoiceProgress, serverHealth } from './core/tts.js';
 import { buildTimeline, estimateTimeline } from './core/timeline.js';
 import { toSRT } from './core/captions.js';
 import { renderFrame, layoutFor, ensureFonts } from './render/scene.js';
@@ -35,6 +35,9 @@ const state = {
   busy: false,
   libraryOpen: false,
 };
+let health = {}; // which optional server features exist (online voice)
+const voiceOptions = (current) => VOICES.map((v) => h('option', { value: v.id, selected: current === v.id, disabled: v.online && health.tts === false },
+  v.online && health.tts === false ? `${v.label} (not set up)` : v.label));
 window.__stickreel = { state, go: (s) => go(s) }; // debugging & automated tests
 
 function invalidate() { state.timeline = null; state.audio = null; }
@@ -189,8 +192,10 @@ function ideaView() {
   });
 
   const voiceNote = d.language === 'hi'
-    ? h('p', { class: 'note' }, 'Hindi scripts and captions work now. The free built-in voice speaks English only, so for Hindi choose "No voice" (captions + music), or add your own voice-over in an editor.')
-    : null;
+    ? h('p', { class: 'note' }, health.tts
+      ? 'For Hindi, pick one of the online voices. They speak Hindi naturally. The on-device voices speak English only.'
+      : 'Hindi scripts and captions work. The on-device voices speak English only, so choose "No voice" for captions and music.')
+    : d.voice.startsWith('gm_') ? h('p', { class: 'note' }, 'Online voices are made by Google Gemini, so your script text is sent to Google to create the audio.') : null;
 
   return h('section', { class: 'sheet idea' },
     h('h1', { class: 'hand page-title' }, 'What should your stickman explain?'),
@@ -208,12 +213,12 @@ function ideaView() {
     h('div', { class: 'grid-2' },
       chipGroup('Length', d.length, LENGTHS.map((n) => [n, `${n} sec`]), (v) => set({ length: v })),
       chipGroup('Shape', d.aspect, [['9:16', 'Vertical 9:16', 'Reels, Shorts, TikTok'], ['16:9', 'Wide 16:9', 'YouTube'], ['1:1', 'Square 1:1', 'Feed posts']], (v) => set({ aspect: v })),
-      chipGroup('Language', d.language, [['en', 'English'], ['hi', 'हिन्दी']], (v) => set({ language: v, voice: v === 'hi' ? 'none' : (d.voice === 'none' ? 'af_heart' : d.voice) })),
+      chipGroup('Language', d.language, [['en', 'English'], ['hi', 'हिन्दी']], (v) => set({ language: v, voice: v === 'hi' ? (health.tts ? 'gm_Kore' : 'none') : (d.voice === 'none' || d.voice.startsWith('gm_') ? 'af_heart' : d.voice) })),
       h('div', { class: 'field' },
         h('span', { class: 'label' }, 'Voice'),
         h('div', { class: 'row' },
           h('select', { 'aria-label': 'Voice', onchange: (e) => set({ voice: e.target.value }, false) },
-            ...VOICES.map((v) => h('option', { value: v.id, selected: d.voice === v.id }, v.label))),
+            ...voiceOptions(d.voice)),
           h('select', { 'aria-label': 'Voice speed', class: 'narrow', onchange: (e) => set({ voiceSpeed: +e.target.value }, false) },
             ...[[0.9, 'Slower'], [1, 'Normal'], [1.15, 'Faster']].map(([v, t]) => h('option', { value: v, selected: d.voiceSpeed === v }, t))),
           h('button', { class: 'btn sm', onclick: previewVoice }, 'Hear it')))),
@@ -248,7 +253,8 @@ async function previewVoice(e) {
   const btn = e.currentTarget; btn.disabled = true; btn.textContent = 'Loading…';
   const off = onVoiceProgress((p) => { btn.textContent = `Loading ${Math.round(p.progress || 0)}%`; });
   try {
-    const clip = await speak('Hi! I am your stickman narrator. Let us make something great.', v, state.draft.voiceSpeed);
+    const sample = state.draft.language === 'hi' ? 'नमस्ते! मैं आपका स्टिकमैन हूँ। चलिए कुछ मज़ेदार बनाते हैं।' : 'Hi! I am your stickman narrator. Let us make something great.';
+    const clip = await speak(sample, v, state.draft.voiceSpeed, state.draft.language);
     const ac = new AudioContext();
     const b = ac.createBuffer(1, clip.samples.length, clip.sampleRate); b.copyToChannel(clip.samples, 0);
     const s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination); s.start();
@@ -337,7 +343,7 @@ function scriptView() {
       chipGroup('Style', p.theme, Object.entries(THEME_DEFS).map(([k, t]) => [k, t.label]), (v) => set({ theme: v })),
       chipGroup('Shape', p.aspect, [['9:16', '9:16'], ['16:9', '16:9'], ['1:1', '1:1']], (v) => set({ aspect: v })),
       h('div', { class: 'field' }, h('span', { class: 'label' }, 'Voice'),
-        h('select', { onchange: (e) => set({ voice: e.target.value }) }, ...VOICES.map((v) => h('option', { value: v.id, selected: p.voice === v.id }, v.label)))),
+        h('select', { onchange: (e) => set({ voice: e.target.value }) }, ...voiceOptions(p.voice))),
       chipGroup('Captions', p.captions ? p.captionPosition : 'off', [['bottom', 'Bottom'], ['middle', 'Middle'], ['off', 'Off']],
         (v) => set(v === 'off' ? { captions: false } : { captions: true, captionPosition: v })),
       p.captions ? chipGroup('Caption size', p.captionSize, [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']], (v) => set({ captionSize: v })) : null,
@@ -505,6 +511,7 @@ function boot() {
   if (params.get('topic')) state.draft.topic = params.get('topic').slice(0, 200);
   if (params.get('format') && FORMATS[params.get('format')]) state.draft.format = params.get('format');
   render();
+  serverHealth().then((hh) => { health = hh || {}; if (!health.tts) health.tts = false; if (state.step === 'idea' || state.step === 'script') render(); });
   if (params.get('topic') && params.get('go') === '1') onGenerate();
 }
 boot();

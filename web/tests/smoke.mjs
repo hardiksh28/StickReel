@@ -54,6 +54,29 @@ try {
     console.log(`    exported ${(out.size / 1024).toFixed(0)} KB ${out.mime}`);
   });
 
+  await step('Hindi project with online voice (mocked server) gets voiced scenes', async () => {
+    const wav = makeWav(0.6);
+    const ctx = await browser.newContext();
+    const p2 = await ctx.newPage();
+    p2.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    await p2.route('**/api/health', (r) => r.fulfill({ json: { ok: true, providers: [], tts: true } }));
+    await p2.route('**/api/tts', (r) => r.fulfill({ json: { audio: wav, mime: 'audio/wav' } }));
+    await p2.goto(`${BASE}/app.html`);
+    await p2.waitForTimeout(500);
+    await p2.click('text=हिन्दी');
+    const voice = await p2.evaluate(() => window.__stickreel.state.draft.voice);
+    assert.equal(voice, 'gm_Kore', 'Hindi defaults to an online voice when the server supports it');
+    await p2.fill('#topic', 'UPI कैसे काम करता है');
+    await p2.click('#generate');
+    await p2.waitForSelector('.scene-card', { timeout: 60_000 });
+    await p2.evaluate(() => window.__stickreel.go('preview'));
+    await p2.click('button[aria-label=Play]');
+    await p2.waitForFunction(() => window.__stickreel.state.timeline, null, { timeout: 60_000 });
+    const voiced = await p2.evaluate(() => window.__stickreel.state.timeline.scenes.filter((s) => s.clip).length);
+    assert.ok(voiced >= 3, `expected voiced scenes, got ${voiced}`);
+    await ctx.close();
+  });
+
   await step('404 page and legal pages exist', async () => {
     for (const path of ['/privacy.html', '/terms.html', '/manifest.webmanifest', '/robots.txt']) {
       const r = await page.request.get(`${BASE}${path}`);
@@ -69,4 +92,14 @@ try {
   process.exitCode = 1;
 } finally {
   await browser.close();
+}
+
+function makeWav(seconds, rate = 24000) {
+  const n = Math.floor(seconds * rate);
+  const buf = Buffer.alloc(44 + n * 2);
+  buf.write('RIFF', 0); buf.writeUInt32LE(36 + n * 2, 4); buf.write('WAVE', 8); buf.write('fmt ', 12);
+  buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22); buf.writeUInt32LE(rate, 24);
+  buf.writeUInt32LE(rate * 2, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34); buf.write('data', 36); buf.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) buf.writeInt16LE(Math.round(Math.sin(i / rate * 2 * Math.PI * 220) * 8000), 44 + i * 2);
+  return buf.toString('base64');
 }

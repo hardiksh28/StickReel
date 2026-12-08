@@ -15,16 +15,18 @@ export default {
     if (!url.pathname.startsWith('/api/')) return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found', { status: 404 });
 
     try {
-      if (url.pathname === '/api/health') return json({ ok: true, providers: activeProviders(env).map((p) => p.name) }, 200, cors);
+      if (url.pathname === '/api/health') return json({ ok: true, providers: activeProviders(env).map((p) => p.name), tts: !!env.GEMINI_API_KEY }, 200, cors);
       if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405, cors);
 
       const ip = request.headers.get('cf-connecting-ip') || (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'anon';
-      if (!(await allow(ip, env))) return json({ error: 'Too many requests. Wait a minute and try again.' }, 429, cors);
+      const isTTS = url.pathname === '/api/tts';
+      if (!(await allow(isTTS ? `tts:${ip}` : ip, env, isTTS ? 40 : 8))) return json({ error: 'Too many requests. Wait a minute and try again.' }, 429, cors);
       const body = await request.json().catch(() => ({}));
       if (env.TURNSTILE_SECRET && !(await verifyTurnstile(body.turnstileToken, ip, env))) return json({ error: 'Bot check failed' }, 403, cors);
 
       if (url.pathname === '/api/script') return await handleScript(body, env, ctx, cors);
       if (url.pathname === '/api/scene') return await handleScene(body, env, cors);
+      if (isTTS) return await handleTTS(body, env, cors);
       return json({ error: 'Not found' }, 404, cors);
     } catch (err) {
       console.error(err);
@@ -71,6 +73,41 @@ async function handleScene(body, env, cors) {
   const { data, provider } = await complete(env, systemPrompt(language), prompt);
   const scene = sanitizeScene(data.scene || data);
   return json({ scene, provider }, 200, cors);
+}
+
+// ---------------- online voice (Gemini TTS, 100+ languages incl. Hindi) ----------------
+
+const TTS_VOICES = ['Kore', 'Puck', 'Charon', 'Aoede', 'Fenrir', 'Leda', 'Orus', 'Zephyr'];
+
+async function handleTTS(body, env, cors) {
+  if (!env.GEMINI_API_KEY) return json({ error: 'The online voice isn\'t set up on this server.' }, 503, cors);
+  const text = String(body.text || '').trim().slice(0, 600);
+  if (!text) return json({ error: 'No text to speak' }, 400, cors);
+  const voice = TTS_VOICES.includes(body.voice) ? body.voice : 'Kore';
+  const style = body.language === 'hi' ? 'Speak in natural, friendly conversational Hindi, like a YouTube explainer.' : 'Speak like an energetic, friendly YouTube explainer.';
+  const r = await timedFetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+    body: JSON.stringify({
+      model: env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-lite-tts',
+      input: [{ type: 'user_input', content: [{ type: 'text', text, annotations: [{ type: 'speech_metadata', style }] }] }],
+      response_format: { type: 'audio', mime_type: 'audio/wav' },
+      generation_config: { speech_config: [{ voice }] },
+    }),
+  }, 40000);
+  const d = await r.json();
+  const audio = findAudio(d);
+  if (!audio) throw Object.assign(new Error('no audio in TTS response'), { status: 502, publicMessage: 'The online voice returned no audio. Try again.' });
+  return json({ audio: audio.data, mime: audio.mime || 'audio/wav' }, 200, cors);
+}
+
+// Tolerant search for base64 audio in Interactions (steps[].content[]) or generateContent (inlineData) shapes.
+function findAudio(node, depth = 0) {
+  if (!node || typeof node !== 'object' || depth > 8) return null;
+  if (node.type === 'audio' && typeof node.data === 'string') return { data: node.data, mime: node.mime_type };
+  if (node.inlineData?.data) return { data: node.inlineData.data, mime: node.inlineData.mimeType };
+  for (const v of Array.isArray(node) ? node : Object.values(node)) { const f = findAudio(v, depth + 1); if (f) return f; }
+  return null;
 }
 
 // ---------------- prompts ----------------
@@ -262,7 +299,7 @@ async function verifyTurnstile(token, ip, env) {
 // else a best-effort in-memory window per server instance.
 const memHits = new Map();
 async function allow(ip, env, limit = 8, windowSec = 60) {
-  if (env.LIMITER) return (await env.LIMITER.limit({ key: ip })).success;
+  if (env.LIMITER && !ip.startsWith('tts:')) return (await env.LIMITER.limit({ key: ip })).success;
   const bucket = `rl:${ip}:${Math.floor(Date.now() / 1000 / windowSec)}`;
   if (env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN) {
     try {

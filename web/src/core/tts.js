@@ -8,6 +8,10 @@ export const VOICES = [
   { id: 'am_fenrir', label: 'Fenrir: energetic, US male', lang: 'en' },
   { id: 'bf_emma', label: 'Emma: clear, UK female', lang: 'en' },
   { id: 'bm_george', label: 'George: storyteller, UK male', lang: 'en' },
+  { id: 'gm_Kore', label: 'Kore: firm (online, Hindi + 100 languages)', lang: '*', online: true },
+  { id: 'gm_Puck', label: 'Puck: upbeat (online, Hindi + 100 languages)', lang: '*', online: true },
+  { id: 'gm_Aoede', label: 'Aoede: breezy (online, Hindi + 100 languages)', lang: '*', online: true },
+  { id: 'gm_Charon', label: 'Charon: informative (online, Hindi + 100 languages)', lang: '*', online: true },
   { id: 'none', label: 'No voice (captions and music)', lang: '*' },
 ];
 
@@ -47,10 +51,37 @@ export const onVoiceProgress = (fn) => { listeners.add(fn); return () => listene
 export const loadVoiceModel = () => call({ type: 'load' });
 
 const cache = new Map();
-export async function speak(text, voice, speed = 1) {
+const API = (import.meta.env?.VITE_API_URL || '').replace(/\/$/, '');
+
+/** Online voice: Gemini TTS via our API. Speaks the text's language (Hindi included). */
+async function speakOnline(text, voice, language) {
+  const res = await fetch(`${API}/api/tts`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ text, voice: voice.slice(3), language }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Online voice failed (HTTP ${res.status})`);
+  const bytes = Uint8Array.from(atob(data.audio), (c) => c.charCodeAt(0));
+  let buf;
+  if (/l16|pcm/i.test(data.mime || '')) { // headerless 16-bit PCM, 24 kHz mono
+    const pcm = new Int16Array(bytes.buffer, 0, Math.floor(bytes.byteLength / 2));
+    const samples = Float32Array.from(pcm, (v) => v / 32768);
+    return { samples, sampleRate: 24000 };
+  }
+  const ctx = new OfflineAudioContext(1, 1, 24000);
+  buf = await ctx.decodeAudioData(bytes.buffer);
+  return { samples: buf.getChannelData(0).slice(), sampleRate: buf.sampleRate };
+}
+
+export async function speak(text, voice, speed = 1, language = 'en') {
   if (!voice || voice === 'none') return null;
   const key = `${voice}|${speed}|${text}`;
   if (cache.has(key)) return cache.get(key);
+  if (voice.startsWith('gm_')) {
+    const out = await speakOnline(text, voice, language);
+    cache.set(key, out);
+    return out;
+  }
   const res = await call({ type: 'speak', text, voice, speed });
   const out = { samples: res.audio, sampleRate: res.sampleRate };
   cache.set(key, out);
@@ -70,4 +101,11 @@ export function wordTimings(text, start, duration) {
     t += d;
     return item;
   });
+}
+
+let healthPromise = null;
+/** Ask the server which optional features are configured (cached per page load). */
+export function serverHealth() {
+  healthPromise ||= fetch(`${API}/api/health`).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+  return healthPromise;
 }
