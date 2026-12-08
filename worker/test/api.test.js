@@ -79,3 +79,23 @@ test('/api/tts also understands inlineData responses and reports missing setup',
     assert.equal(health.tts, true);
   } finally { globalThis.fetch = realFetch; }
 });
+
+test('Gemini: retries without thinkingConfig on HTTP 400, then falls back to Flash-Lite', async () => {
+  globalThis.caches = { default: { match: async () => null, put: async () => {} } };
+  const realFetch = globalThis.fetch;
+  const calls = [];
+  const good = { candidates: [{ content: { parts: [{ text: '{"title":"T","scenes":[{"narration":"hello there"}]}' }] } }] };
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push({ url, thinking: !!body.generationConfig.thinkingConfig });
+    if (url.includes('gemini-3.5-flash:')) return new Response(body.generationConfig.thinkingConfig ? 'bad field' : 'overloaded', { status: body.generationConfig.thinkingConfig ? 400 : 503 });
+    return new Response(JSON.stringify(good));
+  };
+  try {
+    const res = await worker.fetch(new Request('https://x/api/script', { method: 'POST', headers: { 'x-forwarded-for': '4.4.4.4' }, body: JSON.stringify({ topic: 'thinking fallback test' }) }), { GEMINI_API_KEY: 'k' }, { waitUntil() {} });
+    const data = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(data.provider, 'geminilite');
+    assert.deepEqual(calls.map((c) => [c.url.includes('lite'), c.thinking]), [[false, true], [false, false], [true, false]]);
+  } finally { globalThis.fetch = realFetch; }
+});

@@ -161,20 +161,12 @@ function userPrompt({ topic, length, scenes, words, tone, format = 'explainer' }
 const PROVIDERS = {
   gemini: {
     has: (env) => !!env.GEMINI_API_KEY,
-    async call(env, system, user) {
-      const model = env.GEMINI_MODEL || 'gemini-3.5-flash';
-      const r = await timedFetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: system }] },
-          contents: [{ role: 'user', parts: [{ text: user }] }],
-          generationConfig: { responseMimeType: 'application/json', temperature: 0.9, maxOutputTokens: 4096 },
-        }),
-      });
-      const d = await r.json();
-      return d?.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') || '';
-    },
+    call: (env, system, user) => geminiGenerate(env, env.GEMINI_MODEL || 'gemini-3.5-flash', system, user, 'low'),
+  },
+  // Same key, faster model: catches timeouts and per-model rate limits on the main model.
+  geminilite: {
+    has: (env) => !!env.GEMINI_API_KEY,
+    call: (env, system, user) => geminiGenerate(env, env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite', system, user, null),
   },
   groq: {
     has: (env) => !!env.GROQ_API_KEY,
@@ -195,8 +187,31 @@ const PROVIDERS = {
   },
 };
 
+async function geminiGenerate(env, model, system, user, thinkingLevel) {
+  const body = (withThinking) => JSON.stringify({
+    systemInstruction: { parts: [{ text: system }] },
+    contents: [{ role: 'user', parts: [{ text: user }] }],
+    generationConfig: {
+      responseMimeType: 'application/json', temperature: 0.9, maxOutputTokens: 8192,
+      ...(withThinking && thinkingLevel ? { thinkingConfig: { thinkingLevel } } : {}),
+    },
+  });
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+  const headers = { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY };
+  let r;
+  try {
+    r = await timedFetch(url, { method: 'POST', headers, body: body(true) }, 45000);
+  } catch (e) {
+    // Older/other models may reject thinkingConfig: retry once without it.
+    if (thinkingLevel && /HTTP 400/.test(e.message)) r = await timedFetch(url, { method: 'POST', headers, body: body(false) }, 45000);
+    else throw e;
+  }
+  const d = await r.json();
+  return d?.candidates?.[0]?.content?.parts?.filter((p) => !p.thought).map((p) => p.text).join('') || '';
+}
+
 function activeProviders(env) {
-  const order = (env.PROVIDERS || 'gemini,groq,openrouter,workersai').split(',').map((s) => s.trim());
+  const order = (env.PROVIDERS || 'gemini,geminilite,groq,openrouter,workersai').split(',').map((s) => s.trim());
   return order.filter((n) => PROVIDERS[n]?.has(env)).map((name) => ({ name, ...PROVIDERS[name] }));
 }
 

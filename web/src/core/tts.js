@@ -20,9 +20,6 @@ let seq = 0;
 const pending = new Map();
 const listeners = new Set();
 
-function device() {
-  return typeof navigator !== 'undefined' && navigator.gpu ? 'webgpu' : 'wasm';
-}
 
 function getWorker() {
   if (worker) return worker;
@@ -43,7 +40,7 @@ function call(msg) {
   const id = ++seq;
   return new Promise((resolve, reject) => {
     pending.set(id, { resolve, reject });
-    getWorker().postMessage({ ...msg, id, device: device() });
+    getWorker().postMessage({ ...msg, id });
   });
 }
 

@@ -21,7 +21,7 @@ function localApi(env) {
             body: ['GET', 'HEAD'].includes(req.method) ? undefined : body,
           });
           const apiEnv = {
-            PROVIDERS: 'gemini,groq,openrouter',
+            PROVIDERS: 'gemini,geminilite,groq,openrouter',
             GEMINI_MODEL: 'gemini-3.5-flash',
             OPENROUTER_MODEL: 'openrouter/free',
             ...env,

@@ -5,7 +5,7 @@ import { offlineScript } from './offline.js';
 
 const API = (import.meta.env?.VITE_API_URL || '').replace(/\/$/, '');
 
-async function post(path, body, timeoutMs = 45000) {
+async function post(path, body, timeoutMs = 58000) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
