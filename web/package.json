@@ -1,0 +1,21 @@
+{
+  "name": "stickreel-web",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "@fontsource/kalam": "^5.3.1",
+    "kokoro-js": "^1.2.1",
+    "mp4-muxer": "^5.2.2"
+  },
+  "devDependencies": {
+    "vite": "^8.4.1"
+  },
+  "private": true,
+  "type": "module"
+}

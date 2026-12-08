@@ -1,0 +1,35 @@
+name = "stickreel"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+
+# Serve the built web app (web/dist) from the same Worker → one free deploy, same-origin /api.
+[assets]
+directory = "../web/dist"
+binding = "ASSETS"
+not_found_handling = "404-page"
+
+# Cloudflare Workers AI — free daily allowance, no API key needed. Last resort in the chain.
+[ai]
+binding = "AI"
+
+# Per-IP rate limit: 8 script requests per minute.
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1001"
+simple = { limit = 8, period = 60 }
+
+[vars]
+PROVIDERS = "gemini,groq,openrouter,workersai"
+GEMINI_MODEL = "gemini-3.5-flash"   # check AI Studio for current free models; *-flash-lite has higher free quotas
+GROQ_MODEL = "llama-3.3-70b-versatile"
+OPENROUTER_MODEL = "openrouter/free"   # auto-routes to any currently-free model
+WORKERS_AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+SITE_URL = "https://stickreel.app"
+# ALLOWED_ORIGINS = "https://yourdomain.com"   # only needed if the frontend lives on another origin
+
+# Secrets (never commit). Set with:
+#   npx wrangler secret put GEMINI_API_KEY
+#   npx wrangler secret put GROQ_API_KEY
+#   npx wrangler secret put OPENROUTER_API_KEY
+#   npx wrangler secret put TURNSTILE_SECRET   (optional bot protection)
+# For local dev put them in worker/.dev.vars (see .dev.vars.example).

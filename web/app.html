@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StickReel Studio — make stickman explainer videos</title>
+  <meta name="description" content="Type a topic, get a voiced stickman explainer video with captions. Free." />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <meta name="theme-color" content="#0f1115" />
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28" /> StickReel</a>
+      <button class="btn primary wide" onclick="location.href='/app.html'">+ New video</button>
+      <h4>My videos</h4>
+      <div id="library"></div>
+      <p class="sidebar-foot small muted">Free forever · renders on your device</p>
+    </aside>
+    <div class="content">
+      <nav class="stepper">
+        <button class="step" data-step="idea"><span>1</span> Idea</button>
+        <button class="step" data-step="script"><span>2</span> Script</button>
+        <button class="step" data-step="preview"><span>3</span> Preview &amp; export</button>
+      </nav>
+      <main id="main"></main>
+    </div>
+  </div>
+  <div id="toasts"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
