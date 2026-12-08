@@ -343,7 +343,7 @@ function scriptView() {
       chipGroup('Style', p.theme, Object.entries(THEME_DEFS).map(([k, t]) => [k, t.label]), (v) => set({ theme: v })),
       chipGroup('Shape', p.aspect, [['9:16', '9:16'], ['16:9', '16:9'], ['1:1', '1:1']], (v) => set({ aspect: v })),
       h('div', { class: 'field' }, h('span', { class: 'label' }, 'Voice'),
-        h('select', { onchange: (e) => set({ voice: e.target.value }) }, ...voiceOptions(p.voice))),
+        h('select', { 'aria-label': 'Voice', onchange: (e) => set({ voice: e.target.value }) }, ...voiceOptions(p.voice))),
       chipGroup('Captions', p.captions ? p.captionPosition : 'off', [['bottom', 'Bottom'], ['middle', 'Middle'], ['off', 'Off']],
         (v) => set(v === 'off' ? { captions: false } : { captions: true, captionPosition: v })),
       p.captions ? chipGroup('Caption size', p.captionSize, [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']], (v) => set({ captionSize: v })) : null,
