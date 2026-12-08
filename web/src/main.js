@@ -15,7 +15,7 @@ import { THEME_DEFS, topicHue } from './render/themes.js';
 import { mixAudio } from './export/audio.js';
 import { exportVideo } from './export/exporter.js';
 import { saveProject, listProjects, deleteProject, getAudio, saveAudio } from './store/db.js';
-import { projectFromVoiceover, MAX_VOICEOVER_SECONDS } from './core/voiceover.js';
+import { projectFromVoiceover, MAX_VOICEOVER_SECONDS, directOffline } from './core/voiceover.js';
 import { shareUrl } from './core/share.js';
 import { h, $, toast, fmtTime, titleCase, download, slug, debounce, autoGrow } from './ui/dom.js';
 import { thumbCanvas, paintThumb } from './ui/thumb.js';
@@ -604,10 +604,30 @@ function boot() {
   const params = new URLSearchParams(location.search);
   if (params.get('topic')) state.draft.topic = params.get('topic').slice(0, 200);
   if (params.get('format') && FORMATS[params.get('format')]) state.draft.format = params.get('format');
+  if (params.get('lang') === 'hi' || params.get('lang') === 'en') { state.draft.language = params.get('lang'); if (params.get('lang') === 'hi') state.draft.voice = 'none'; }
+  // Template pages link here with an exact script in the hash: #script=<base64url JSON>
+  const hashScript = new URLSearchParams(location.hash.slice(1)).get('script');
+  if (hashScript) {
+    try {
+      const d = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(hashScript.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))));
+      const lines = (d.lines || []).map(String).slice(0, 20);
+      if (lines.length) {
+        const lang = d.lang === 'hi' ? 'hi' : 'en';
+        state.project = normalizeProject({ ...state.draft, id: uid('pr'), title: d.title, topic: d.topic, format: d.format, language: lang,
+          voice: lang === 'hi' ? 'none' : (state.draft.voice?.startsWith('gm_') || state.draft.voice === 'none' ? 'af_heart' : state.draft.voice),
+          scenes: lines.map((l, i) => {
+            const q = (d.quizzes || []).find((x) => x.i === i);
+            return { ...directOffline(l, i, lines.length), ...(q ? { interactive: { kind: 'quiz', seconds: 5, question: q.question, options: q.options, answer: q.answer }, characters: [{ pose: 'think', expression: 'thinking', side: 'center' }] } : {}) };
+          }) });
+        history.replaceState(null, '', location.pathname);
+        persistNow(); state.step = 'script';
+      }
+    } catch (e) { console.warn('bad #script link', e); }
+  }
   render();
   const hadPass = passActive();
   refreshPass().then((info) => { if (info.active !== hadPass) render(); });
-  serverHealth().then((hh) => { health = hh || {}; if (!health.tts) health.tts = false; if (state.step === 'idea' || state.step === 'script') render(); });
+  serverHealth().then((hh) => { health = hh || {}; if (!health.tts) health.tts = false; if (health.tts && state.draft.language === 'hi' && state.draft.voice === 'none') state.draft.voice = 'gm_Kore'; if (state.step === 'idea' || state.step === 'script') render(); });
   if (params.get('topic') && params.get('go') === '1') onGenerate();
 }
 boot();

@@ -4,10 +4,12 @@
   "description": "",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "node scripts/build-seo.mjs && vite build",
     "preview": "vite preview --port 4173",
     "test": "node tests/smoke.mjs",
-    "test:api": "node --test ../worker/test/*.test.js"
+    "test:api": "node --test ../worker/test/*.test.js",
+    "seo": "node scripts/build-seo.mjs",
+    "predev": "node scripts/build-seo.mjs"
   },
   "license": "ISC",
   "dependencies": {

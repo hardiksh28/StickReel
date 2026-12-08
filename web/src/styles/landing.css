@@ -155,3 +155,8 @@ main { overflow-x: clip; }
 .watch-cta { margin-top: 24px; padding: 22px; border: 2px solid var(--graphite); border-radius: var(--r-lg); background: var(--sheet); width: 100%; }
 .watch-cta h2 { color: var(--ink); font-size: 30px; }
 .watch-page .nav { padding: 12px clamp(14px, 4vw, 32px); }
+.explore { max-width: 1120px; margin: 0 auto; padding: clamp(30px, 5vw, 60px) clamp(16px, 5vw, 64px); }
+.explore-list { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+.explore-list a { display: inline-block; padding: 10px 14px; border: 1.5px solid var(--rule); border-radius: 999px; background: var(--sheet); color: var(--graphite); text-decoration: none; font-weight: 700; }
+.explore-list a:hover { border-color: var(--ink); color: var(--ink); }
+.explore-more { color: var(--pencil); max-width: 72ch; margin-top: 18px; }

@@ -77,6 +77,62 @@ try {
     await ctx.close();
   });
 
+  await step('quiz format renders answer cards and a share link opens an interactive watch page', async () => {
+    const ctx = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
+    const p3 = await ctx.newPage();
+    p3.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    await p3.goto(`${BASE}/templates/solar-system-quiz/`);
+    await p3.click('text=Use this exact script');
+    await p3.waitForSelector('.scene-card');
+    const quizzes = await p3.evaluate(() => window.__stickreel.state.project.scenes.filter((s) => s.interactive?.kind === 'quiz').length);
+    assert.equal(quizzes, 3);
+    await p3.evaluate(() => window.__stickreel.go('preview'));
+    await p3.click('text=Share interactive link');
+    await p3.waitForTimeout(300);
+    const url = await p3.evaluate(() => navigator.clipboard.readText());
+    assert.match(url, /\/watch\.html#p=/);
+    const w = await ctx.newPage();
+    w.on('pageerror', (e) => errors.push(`watch: ${e.message}`));
+    await w.goto(url);
+    await w.waitForFunction(() => document.getElementById('title').textContent !== 'Loading video…');
+    assert.equal(await w.textContent('#title'), 'Solar system quiz');
+    await ctx.close();
+  });
+
+  await step('voiceover upload builds timed scenes (pause fallback when offline)', async () => {
+    const p4 = await browser.newPage();
+    p4.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    await p4.goto(`${BASE}/app.html`);
+    const wavPath = '/tmp/stickreel-smoke-vo.wav';
+    const { writeFileSync } = await import('node:fs');
+    writeFileSync(wavPath, Buffer.from(makeWav(8, 24000, true), 'base64'));
+    await p4.setInputFiles('#vo-file', wavPath);
+    await p4.waitForSelector('.scene-card', { timeout: 180_000 });
+    const pr = await p4.evaluate(() => { const p = window.__stickreel.state.project; return { vo: !!p.voiceover, n: p.scenes.length, timed: p.scenes.every((s) => s.vo) }; });
+    assert.ok(pr.vo && pr.timed && pr.n >= 1, JSON.stringify(pr));
+    await p4.close();
+  });
+
+  await step('pricing: pass activates after a (mocked) successful payment', async () => {
+    const ctx = await browser.newContext();
+    const exp = Date.now() + 5 * 864e5;
+    await ctx.route('**/api/pass/claim', (r) => r.fulfill({ json: { token: 'a.b', exp } }));
+    await ctx.route('**/api/pass/verify', (r) => r.fulfill({ json: { valid: true, exp } }));
+    const p5 = await ctx.newPage();
+    p5.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    await p5.goto(`${BASE}/pricing.html?return=1&payment_id=pay_smoke&status=succeeded`);
+    await p5.waitForSelector('#pass-status:not([hidden])');
+    await p5.waitForFunction(() => document.getElementById('pass-status').textContent.includes('active'));
+    await ctx.close();
+  });
+
+  await step('SEO pages are generated and linked', async () => {
+    for (const path of ['/stickman-video-maker/', '/templates/', '/templates/how-upi-works/', '/guides/', '/hindi-explainer-video-maker/', '/sitemap.xml']) {
+      const r = await page.request.get(`${BASE}${path}`);
+      assert.equal(r.status(), 200, path);
+    }
+  });
+
   await step('404 page and legal pages exist', async () => {
     for (const path of ['/privacy.html', '/terms.html', '/manifest.webmanifest', '/robots.txt']) {
       const r = await page.request.get(`${BASE}${path}`);
@@ -94,12 +150,12 @@ try {
   await browser.close();
 }
 
-function makeWav(seconds, rate = 24000) {
+function makeWav(seconds, rate = 24000, gaps = false) {
   const n = Math.floor(seconds * rate);
   const buf = Buffer.alloc(44 + n * 2);
   buf.write('RIFF', 0); buf.writeUInt32LE(36 + n * 2, 4); buf.write('WAVE', 8); buf.write('fmt ', 12);
   buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22); buf.writeUInt32LE(rate, 24);
   buf.writeUInt32LE(rate * 2, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34); buf.write('data', 36); buf.writeUInt32LE(n * 2, 40);
-  for (let i = 0; i < n; i++) buf.writeInt16LE(Math.round(Math.sin(i / rate * 2 * Math.PI * 220) * 8000), 44 + i * 2);
+  for (let i = 0; i < n; i++) { const silent = gaps && (i / rate) % 2.5 > 2; buf.writeInt16LE(silent ? 0 : Math.round(Math.sin(i / rate * 2 * Math.PI * 220) * 8000), 44 + i * 2); }
   return buf.toString('base64');
 }
