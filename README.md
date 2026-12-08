@@ -26,7 +26,7 @@ npm run dev                                    # http://127.0.0.1:8787, Vite pro
 
 ## Deploy on Vercel
 
-1. vercel.com → **Add New → Project** → import this GitHub repo. Leave every setting as it is; `vercel.json` already sets the build.
+1. vercel.com → **Add New → Project** → import this GitHub repo and set **Root Directory = `web`**. `web/vercel.json` handles the rest.
 2. **Settings → Environment Variables**: add `GEMINI_API_KEY` (free from aistudio.google.com). Optional backups: `GROQ_API_KEY`, `OPENROUTER_API_KEY`.
 3. Redeploy. The site is at `/`, the studio at `/app.html`, and the API at `/api/script`, `/api/scene` and `/api/health`.
 
@@ -48,7 +48,6 @@ See **docs/FREE_STACK.md** for every free option and **docs/LAUNCH.md** for the 
 ## Repo layout
 
 ```
-api/                      Vercel functions (thin adapter over worker/src/index.js)
 web/                      Vite app (static, no framework)
   index.html              landing page (live renderer demo)
   app.html                studio
@@ -56,7 +55,9 @@ web/                      Vite app (static, no framework)
   src/render/             stickman skeleton + poses, props, themes, frame renderer
   src/export/             audio mixer (synth music/SFX), WebCodecs MP4 exporter
   src/store/              IndexedDB projects
-worker/                   Cloudflare Worker: static assets + /api/script + /api/scene
+  server/api.js           the API (script + scene endpoints, LLM fallback chain)
+  api/                    Vercel functions → server/api.js
+worker/                   Cloudflare Worker entry → web/server/api.js, plus static assets
 docs/                     architecture, free stack, launch plan, competitor teardown
 ```
 

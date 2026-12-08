@@ -1,6 +1,6 @@
-// Vercel adapter: reuses the exact same API code as the Cloudflare Worker.
+// Vercel adapter (project Root Directory = web): same API code as the Cloudflare Worker.
 // Keys come from Vercel → Project → Settings → Environment Variables.
-import worker from '../worker/src/index.js';
+import worker from '../server/api.js';
 
 const env = () => ({
   ...process.env,
