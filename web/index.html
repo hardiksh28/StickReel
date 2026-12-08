@@ -2,63 +2,147 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>StickReel — turn any topic into a stickman explainer video, free</title>
-  <meta name="description" content="Type one line. Get a voiced, captioned stickman explainer video for Reels, Shorts and TikTok. Free, no sign-up, renders on your device." />
-  <meta property="og:title" content="StickReel — stickman explainer videos from one line" />
-  <meta property="og:description" content="Script, voice, animation and captions — free, in your browser." />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>StickReel: free stickman explainer videos from one line of text</title>
+  <meta name="description" content="Type a topic and get a voiced stickman explainer video with captions, ready for Reels, Shorts and TikTok. Free, no sign-up. Videos are made in your browser." />
+  <link rel="canonical" href="https://stickreel.app/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="StickReel: stickman explainer videos from one line of text" />
+  <meta property="og:description" content="Script, voice, animation and captions. Free, and made in your browser." />
   <meta property="og:image" content="/og.png" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <meta name="theme-color" content="#0f1115" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="theme-color" content="#1d3fbf" />
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"StickReel","applicationCategory":"MultimediaApplication","operatingSystem":"Web","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"Free AI stickman explainer video maker for Reels, Shorts and TikTok."}
+  </script>
 </head>
 <body class="landing">
-  <header class="top">
-    <a class="brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28" /> StickReel</a>
-    <nav><a href="#how">How it works</a><a href="#styles">Styles</a><a href="#faq">FAQ</a><a class="btn primary small" href="/app.html">Open studio</a></nav>
+  <a class="skip" href="#start">Skip to the topic box</a>
+  <header class="nav">
+    <a class="brand" href="/" aria-label="StickReel home"><img src="/favicon.svg" alt="" width="32" height="32" /><span class="hand">StickReel</span></a>
+    <nav aria-label="Main">
+      <a href="#how">How it works</a>
+      <a href="#formats">Formats</a>
+      <a href="#free">Why it's free</a>
+      <a href="#faq">FAQ</a>
+      <a class="btn primary sm" href="/app.html">Open the studio</a>
+    </nav>
   </header>
 
-  <section class="hero">
-    <div class="hero-copy">
-      <span class="pill">100% free · no sign-up · no watermark required</span>
-      <h1>Your idea, explained by a <em>stickman</em>.</h1>
-      <p class="lead">Type one line. StickReel writes the script, gives it a voice, animates the stick figures and adds word-by-word captions. Download an MP4 ready for Reels, Shorts and TikTok.</p>
-      <form class="hero-form" action="/app.html" method="get">
-        <input name="topic" placeholder="e.g. Why the sky is blue" maxlength="200" required />
-        <button class="btn primary big" type="submit">Make my video →</button>
+  <main>
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <h1 id="hero-title" class="hand hero-title">
+          <span class="line">Type a topic.</span>
+          <span class="line">Get a stickman video.</span>
+        </h1>
+        <p class="hero-sub">StickReel writes the script, voices it, animates the stick figures and adds word-by-word captions. You download an MP4 for Reels, Shorts or TikTok.</p>
+        <form id="start" class="write-line" action="/app.html" method="get">
+          <label for="hero-topic" class="sr-only">Your video topic</label>
+          <input id="hero-topic" name="topic" placeholder="Why do cats purr?" maxlength="200" autocomplete="off" required />
+          <input type="hidden" name="go" value="1" />
+          <button class="btn primary big" type="submit">Make my video</button>
+        </form>
+        <p class="hero-note">Free. No sign-up. The video is made on your own device, so nothing is uploaded.</p>
+      </div>
+      <figure class="hero-phone">
+        <div class="phone"><canvas id="hero-canvas" width="540" height="960" aria-label="A stickman explainer video playing"></canvas></div>
+        <figcaption class="hand" id="hero-caption">Playing live, drawn in your browser</figcaption>
+      </figure>
+    </section>
+
+    <section class="looks" aria-labelledby="looks-title">
+      <h2 id="looks-title" class="hand section-title">Three looks to choose from</h2>
+      <div class="look-row">
+        <figure class="look"><div class="phone small"><canvas data-demo="chalkboard" width="360" height="640"></canvas></div>
+          <figcaption><strong>Chalkboard</strong><span>Chalk lines that wiggle like they were just drawn. Good for lessons.</span></figcaption></figure>
+        <figure class="look"><div class="phone small"><canvas data-demo="paper" width="360" height="640"></canvas></div>
+          <figcaption><strong>Paper Doodle</strong><span>Pen on notebook paper. Good for stories and life lessons.</span></figcaption></figure>
+        <figure class="look"><div class="phone small"><canvas data-demo="neon" width="360" height="640"></canvas></div>
+          <figcaption><strong>Neon Night</strong><span>Glowing lines on a retro grid. Good for tech, money and hype.</span></figcaption></figure>
+      </div>
+    </section>
+
+    <section id="how" class="how" aria-labelledby="how-title">
+      <h2 id="how-title" class="hand section-title">How it works</h2>
+      <ol class="steps-list">
+        <li><span class="step-num hand">1</span><div><h3>Type one line</h3><p>Pick a format, a look, a length and a voice. "How do credit scores work?" is plenty.</p></div></li>
+        <li><span class="step-num hand">2</span><div><h3>Edit the script</h3><p>The AI writes a hook, the middle and an ending. Change any line, pose, prop or camera move, or ask it to rewrite a scene.</p></div></li>
+        <li><span class="step-num hand">3</span><div><h3>Download the MP4</h3><p>Preview it with voice and music, then download a 1080p MP4. You can also get a thumbnail and a subtitle file.</p></div></li>
+      </ol>
+    </section>
+
+    <section id="formats" class="formats" aria-labelledby="formats-title">
+      <h2 id="formats-title" class="hand section-title">Start from a format</h2>
+      <p class="section-sub">Click an example and StickReel makes it straight away.</p>
+      <ul class="format-list">
+        <li><a href="/app.html?format=explainer&amp;topic=How%20UPI%20payments%20work&amp;go=1"><strong>Explainer</strong><span>How UPI payments work</span></a></li>
+        <li><a href="/app.html?format=story&amp;topic=The%20student%20who%20stopped%20procrastinating&amp;go=1"><strong>Story time</strong><span>The student who stopped procrastinating</span></a></li>
+        <li><a href="/app.html?format=versus&amp;topic=Renting%20vs%20buying%20a%20home&amp;go=1"><strong>A vs B</strong><span>Renting vs buying a home</span></a></li>
+        <li><a href="/app.html?format=myth&amp;topic=Myths%20about%20sleep&amp;go=1"><strong>Myth vs fact</strong><span>Myths about sleep</span></a></li>
+        <li><a href="/app.html?format=top5&amp;topic=Habits%20of%20good%20students&amp;go=1"><strong>Top 5</strong><span>Habits of good students</span></a></li>
+      </ul>
+    </section>
+
+    <section id="free" class="free" aria-labelledby="free-title">
+      <div class="free-copy">
+        <h2 id="free-title" class="hand section-title">Why it can be free</h2>
+        <p>Most AI video tools render on rented servers and charge you for every second. StickReel draws the animation and records the voice inside your browser, on your own phone or laptop. Our only cost is writing the script, which is tiny.</p>
+        <p>That also means your videos and voice never leave your device, and there's no queue.</p>
+      </div>
+      <table class="compare">
+        <caption class="sr-only">StickReel compared with typical AI video tools</caption>
+        <thead><tr><th scope="col"></th><th scope="col">StickReel</th><th scope="col">Typical AI video tools</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Price</th><td>Free</td><td>About $19–49 a month</td></tr>
+          <tr><th scope="row">Account</th><td>Not needed</td><td>Required</td></tr>
+          <tr><th scope="row">Waiting</th><td>No queue, made on your device</td><td>Render queue</td></tr>
+          <tr><th scope="row">Edit every scene</th><td>Lines, poses, props, camera</td><td>Varies</td></tr>
+          <tr><th scope="row">Shapes</th><td>9:16, 16:9 and 1:1</td><td>Often vertical only</td></tr>
+          <tr><th scope="row">Music and sound effects</th><td>Included, no copyright worries</td><td>Varies</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="uses" aria-labelledby="uses-title">
+      <h2 id="uses-title" class="hand section-title">Made for people who explain things</h2>
+      <ul class="use-list">
+        <li><canvas data-prop="book" width="96" height="96" aria-hidden="true"></canvas><div><h3>Teachers and tutors</h3><p>Turn tomorrow's lesson into a 60-second recap students will actually watch.</p></div></li>
+        <li><canvas data-prop="chart-up" width="96" height="96" aria-hidden="true"></canvas><div><h3>Finance and career creators</h3><p>Explain SIPs, taxes or interview tips daily without filming yourself.</p></div></li>
+        <li><canvas data-prop="lightbulb" width="96" height="96" aria-hidden="true"></canvas><div><h3>Students</h3><p>Make a project explainer or revise a topic by teaching it to a stickman.</p></div></li>
+        <li><canvas data-prop="rocket" width="96" height="96" aria-hidden="true"></canvas><div><h3>Startups and small shops</h3><p>Show how your product works in a Reel, in any shape your channel needs.</p></div></li>
+      </ul>
+    </section>
+
+    <section id="faq" class="faq" aria-labelledby="faq-title">
+      <h2 id="faq-title" class="hand section-title">Questions</h2>
+      <details><summary>Is it really free?</summary><p>Yes. There's no paid plan today. The free AI that writes scripts has a daily limit, and when it's reached StickReel uses a built-in template that you can edit.</p></details>
+      <details><summary>Can I post the videos and earn money from them?</summary><p>Yes. The characters, music and sound effects are all generated by code, so you own what you make and can use it commercially.</p></details>
+      <details><summary>Where are my videos saved?</summary><p>In your browser on this device. Use "Project file" in the studio to back up a project or move it to another device.</p></details>
+      <details><summary>Which phones and browsers work?</summary><p>Chrome, Edge and Samsung Internet on Android and computers give the fastest export. Safari and Firefox work too. On older phones, choose 720p for a quicker export.</p></details>
+      <details><summary>Does it work in Hindi?</summary><p>Scripts, captions and on-screen text can be in Hindi. The built-in voice speaks English only for now, so Hindi videos use captions and music, or your own voice-over.</p></details>
+      <details><summary>Why does the voice take a moment the first time?</summary><p>The voice runs on your device, so your browser downloads it once (about 90 MB). After that it starts instantly, even offline.</p></details>
+    </section>
+
+    <section class="final" aria-labelledby="final-title">
+      <h2 id="final-title" class="hand">Your first video takes about a minute.</h2>
+      <form class="write-line" action="/app.html" method="get">
+        <label for="final-topic" class="sr-only">Your video topic</label>
+        <input id="final-topic" name="topic" placeholder="What is inflation?" maxlength="200" autocomplete="off" required />
+        <input type="hidden" name="go" value="1" />
+        <button class="btn primary big" type="submit">Make my video</button>
       </form>
-      <p class="small muted">Rendering happens on your own device, so there's no queue and nothing to pay for.</p>
-    </div>
-    <div class="hero-demo"><canvas id="hero-canvas" width="1080" height="1920"></canvas></div>
-  </section>
+    </section>
+  </main>
 
-  <section id="how" class="band">
-    <h2>From topic to MP4 in three steps</h2>
-    <div class="cards3">
-      <div class="card"><b>1 · Idea</b><p>Type a topic and pick a style, length, voice and format (9:16, 16:9 or 1:1).</p></div>
-      <div class="card"><b>2 · Script</b><p>AI writes a hook, story and payoff. Edit any line, pose, prop or camera move, or redo one scene with a note.</p></div>
-      <div class="card"><b>3 · Export</b><p>Preview with voice and music, then export an MP4 at 1080p and 30 fps, rendered on your device.</p></div>
-    </div>
-  </section>
-
-  <section id="styles" class="band">
-    <h2>Three looks, endless stories</h2>
-    <div class="cards3">
-      <div class="card"><b>Chalkboard</b><p>Hand-drawn chalk lines that wiggle. Good for teaching, science and finance explainers.</p></div>
-      <div class="card"><b>Paper Doodle</b><p>Ink on notebook paper. Good for storytimes, life lessons and how-tos.</p></div>
-      <div class="card"><b>Neon Night</b><p>Glowing figures on a retro grid. Good for tech, gaming and hype content.</p></div>
-    </div>
-  </section>
-
-  <section id="faq" class="band faq">
-    <h2>FAQ</h2>
-    <details><summary>Is it really free?</summary><p>Yes. The script AI runs on free tiers, the voice runs inside your browser and the video is rendered by your own device, so a new user costs us almost nothing.</p></details>
-    <details><summary>Can I use the videos commercially?</summary><p>Yes. The characters, music and sound effects are all generated by code, so you own what you make.</p></details>
-    <details><summary>Do I need an account?</summary><p>No. Your projects are saved in your browser. Optional cloud sync is on the roadmap.</p></details>
-    <details><summary>Which browsers work?</summary><p>Chrome, Edge and other Chromium browsers give the fastest MP4 export. Other browsers fall back to real-time recording.</p></details>
-    <details><summary>Hindi?</summary><p>Scripts, captions and on-screen text support Hindi. A Hindi voice is coming.</p></details>
-  </section>
-
-  <footer class="foot"><span>© StickReel</span><a href="/app.html">Studio</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a></footer>
+  <footer class="foot">
+    <a class="brand" href="/"><img src="/favicon.svg" alt="" width="24" height="24" /><span class="hand">StickReel</span></a>
+    <nav aria-label="Footer"><a href="/app.html">Studio</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a><a href="mailto:hello@stickreel.app">Contact</a></nav>
+    <p class="tiny muted">Made in India. Videos are made on your device.</p>
+  </footer>
   <script type="module" src="/src/landing.js"></script>
 </body>
 </html>
