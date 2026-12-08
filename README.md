@@ -14,15 +14,15 @@
 ## Run it locally
 
 ```bash
-# 1. the web app
-cd web && npm install && npm run dev          # http://localhost:5173
-# Works right away: with no API running it falls back to the built-in script template.
-
-# 2. (optional) the AI script API
-cd worker && npm install
-cp .dev.vars.example .dev.vars                 # paste at least one free key (Gemini / Groq / OpenRouter)
-npm run dev                                    # http://127.0.0.1:8787, Vite proxies /api to it
+cd web
+npm install
+cp .env.example .env.local     # then paste your Gemini key after GEMINI_API_KEY=
+npm run dev                    # http://localhost:5173  (studio: /app.html)
 ```
+
+`npm run dev` serves the site **and** the AI script API (`/api/*`), using the same code as production.
+`.env.local` is git-ignored and only read by the local API, so the key never reaches the browser.
+Without a key, the app still works using the built-in script template.
 
 ## Deploy on Vercel
 

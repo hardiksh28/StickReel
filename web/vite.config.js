@@ -1,16 +1,59 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import { resolve } from 'node:path';
 
-export default defineConfig({
-  build: {
-    target: 'es2022',
-    rollupOptions: {
-      input: { main: resolve(__dirname, 'index.html'), app: resolve(__dirname, 'app.html') },
+// Serves /api/* inside the Vite dev server using the same code as production
+// (server/api.js), so `npm run dev` alone gives you AI scripts locally.
+// Keys are read from web/.env.local (git-ignored, never sent to the browser).
+function localApi(env) {
+  return {
+    name: 'stickreel-local-api',
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        if (!req.url?.startsWith('/api/')) return next();
+        try {
+          const { default: api } = await server.ssrLoadModule('/server/api.js');
+          const chunks = [];
+          for await (const c of req) chunks.push(c);
+          const body = chunks.length ? Buffer.concat(chunks) : undefined;
+          const request = new Request(`http://${req.headers.host}${req.url}`, {
+            method: req.method,
+            headers: Object.entries(req.headers).filter(([, v]) => typeof v === 'string'),
+            body: ['GET', 'HEAD'].includes(req.method) ? undefined : body,
+          });
+          const apiEnv = {
+            PROVIDERS: 'gemini,groq,openrouter',
+            GEMINI_MODEL: 'gemini-3.5-flash',
+            OPENROUTER_MODEL: 'openrouter/free',
+            ...env,
+          };
+          const response = await api.fetch(request, apiEnv, { waitUntil: (p) => Promise.resolve(p).catch(() => {}) });
+          res.statusCode = response.status;
+          response.headers.forEach((v, k) => res.setHeader(k, v));
+          res.end(Buffer.from(await response.arrayBuffer()));
+        } catch (err) {
+          console.error('[local api]', err);
+          res.statusCode = 500;
+          res.end(JSON.stringify({ error: String(err.message || err) }));
+        }
+      });
     },
-  },
-  worker: { format: 'es' },
-  server: {
-    // `npm run dev` here + `npx wrangler dev` in /worker → AI scripts work locally.
-    proxy: { '/api': 'http://127.0.0.1:8787' },
-  },
+  };
+}
+
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, __dirname, ''); // all vars from .env.local, not only VITE_*
+  const keys = Object.fromEntries(
+    ['GEMINI_API_KEY', 'GROQ_API_KEY', 'OPENROUTER_API_KEY', 'GEMINI_MODEL', 'GROQ_MODEL', 'OPENROUTER_MODEL', 'PROVIDERS']
+      .filter((k) => env[k]).map((k) => [k, env[k]]),
+  );
+  return {
+    plugins: [localApi(keys)],
+    build: {
+      target: 'es2022',
+      rollupOptions: {
+        input: { main: resolve(__dirname, 'index.html'), app: resolve(__dirname, 'app.html') },
+      },
+    },
+    worker: { format: 'es' },
+  };
 });
