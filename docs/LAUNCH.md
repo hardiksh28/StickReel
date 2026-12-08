@@ -9,7 +9,8 @@
 - [ ] Have privacy.html / terms.html reviewed (they're templates; mention that topics go to AI providers)
 - [ ] Add Cloudflare Web Analytics snippet + Sentry
 - [x] `og.png` social preview, icons and web app manifest are in `web/public`
-- [ ] Replace `stickreel.app` in `index.html`, `robots.txt` and `sitemap.xml` if your domain is different
+- [ ] If you add a custom domain, replace `stick-reel-khaki.vercel.app` in `web/index.html`, `web/public/robots.txt` and `web/public/sitemap.xml`
+- [ ] Replace the placeholder contact email `hello@stickreel.app` (landing footer, privacy, terms) with an inbox you own
 - [ ] Test on: Chrome desktop, Android Chrome (mid-range phone), iPhone Safari, Firefox
 - [ ] Make 10 demo videos yourself and post them as the gallery and as social proof
 

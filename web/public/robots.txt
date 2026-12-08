@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 Disallow: /api/
-Sitemap: https://stickreel.app/sitemap.xml
+Sitemap: https://stick-reel-khaki.vercel.app/sitemap.xml
