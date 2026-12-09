@@ -121,6 +121,11 @@ export async function mixAudio(project, timeline, hue = 0) {
     if (seg.scene.sfx !== 'none' && SFX[seg.scene.sfx]) SFX[seg.scene.sfx](ctx, sfxBus, Math.max(0, seg.start + 0.05));
     else if (seg.index > 0) SFX.whoosh(ctx, sfxBus, seg.start); // soft whoosh on every cut
   }
+  if (project.endCard) { // pop as the Follow button appears, ding on the tap
+    const last = timeline.scenes[timeline.scenes.length - 1];
+    SFX.pop(ctx, sfxBus, last.speechEnd + 0.35);
+    SFX.ding(ctx, sfxBus, last.speechEnd + 0.35 + 0.8);
+  }
   if (project.music) music(ctx, musicBus, duration, hue);
 
   // gentle fade out

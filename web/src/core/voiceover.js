@@ -88,6 +88,29 @@ const KEYWORDS = [
   [/world|country|global|दुनिया/i, 'globe', 'present'],
   [/book|read|school|exam|किताब/i, 'book', 'present'],
 ];
+const STOP = new Set('a an the and or but so to of in on at for with from by is are was were be been it its this that these those you your we our they their he she his her i my me do does did not no yes can will just what when how why who which there here then than as if about into over more most very really actually let lets let\'s now one two three'.split(' '));
+/** Pick a short, natural phrase for the big on-screen text. */
+const FILLER = /^(want to know|ever wondered|have you ever wondered|did you know|do you know|have you|so|now|but|and|ok|okay|well|let's talk about|here is|here's)\s+/i;
+export function bigText(line, i, n) {
+  if (i === n - 1 && /follow|subscribe|share|comment|फ़ॉलो|फॉलो/i.test(line)) return /comment|कमेंट/i.test(line) ? 'Comment below!' : /share|शेयर/i.test(line) ? 'Share it!' : 'Follow!';
+  const sentences = line.split(/(?<=[.!?।])\s+/).filter(Boolean);
+  const question = sentences.find((x) => /\?$/.test(x.trim()));
+  let clause = (question || sentences[0] || line).split(/[,;:–—]/)[0].trim();
+  for (let k = 0; k < 3; k++) clause = clause.replace(FILLER, '');
+  let words = clause.replace(/[^\p{L}\p{M}\p{N}\s'₹$%]/gu, ' ').split(/\s+/).filter(Boolean);
+  if (question) {
+    const q = words.length <= 6 ? words.join(' ') : `${words.slice(0, 4).join(' ')}…`;
+    return `${q.charAt(0).toUpperCase()}${q.slice(1)}?`.slice(0, 40);
+  }
+  while (words.length > 1 && STOP.has(words[0].toLowerCase())) words.shift();
+  const max = 4;
+  let out = [], content = 0;
+  for (const w of words) { out.push(w); if (!STOP.has(w.toLowerCase())) content++; if (out.length >= max || content >= 3) break; }
+  while (out.length > 1 && STOP.has(out[out.length - 1].toLowerCase())) out.pop();
+  const txt = out.join(' ');
+  return (txt.charAt(0).toUpperCase() + txt.slice(1)).slice(0, 40);
+}
+
 export function directOffline(narration, i, n) {
   const hit = KEYWORDS.find(([re]) => re.test(narration));
   const cycle = ['talk', 'point', 'present', 'think'];
@@ -96,10 +119,9 @@ export function directOffline(narration, i, n) {
   if (/\?\s*$/.test(narration)) { pose = i === 0 ? 'surprised' : 'think'; expression = i === 0 ? 'surprised' : 'thinking'; }
   if (/!\s*$/.test(narration)) expression = 'happy';
   if (i === n - 1) { pose = 'wave'; expression = 'happy'; }
-  const words = narration.replace(/[^\p{L}\p{N}\s?]/gu, '').split(/\s+/).filter(Boolean);
   return {
     narration,
-    onScreenText: words.slice(0, 3).join(' '),
+    onScreenText: bigText(narration, i, n),
     characters: [{ pose, expression, side: 'center' }],
     prop: hit ? hit[1] : (/\?\s*$/.test(narration) ? 'question' : 'none'),
     camera: i === 0 ? 'zoom-in' : i === n - 1 ? 'zoom-out' : 'static',

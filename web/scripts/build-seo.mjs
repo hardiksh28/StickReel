@@ -182,7 +182,7 @@ function guidesHub() {
 // ---------------------------------------------------------------- sitemap
 function sitemap() {
   const urls = [
-    ['/', '1.0', 'weekly'], ['/app.html', '0.9', 'monthly'], ['/pricing.html', '0.6', 'monthly'],
+    ['/', '1.0', 'weekly'], ['/pricing.html', '0.6', 'monthly'],
     ['/templates/', '0.8', 'weekly'], ['/guides/', '0.7', 'weekly'],
     ...KEYWORD_PAGES.map((k) => [`/${k.slug}/`, '0.8', 'monthly']),
     ...TEMPLATES.map((t) => [`/templates/${t.slug}/`, '0.6', 'monthly']),
@@ -202,4 +202,4 @@ writePage('/templates/', templatesHub());
 writePage('/guides/', guidesHub());
 writeFileSync(join(PUB, 'sitemap.xml'), sitemap());
 writeFileSync(join(PUB, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /watch.html\nSitemap: ${SITE}/sitemap.xml\n`);
-console.log(`SEO: ${KEYWORD_PAGES.length} keyword pages, ${TEMPLATES.length} templates, ${GUIDES.length} guides, sitemap with ${KEYWORD_PAGES.length + TEMPLATES.length + GUIDES.length + 7} URLs`);
+console.log(`SEO: ${KEYWORD_PAGES.length} keyword pages, ${TEMPLATES.length} templates, ${GUIDES.length} guides, sitemap with ${(sitemap().match(/<url>/g) || []).length} URLs`);

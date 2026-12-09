@@ -5,6 +5,7 @@ import { getAudio } from '../store/db.js';
 const LEAD_IN = 0.25;   // silence before first line
 const GAP = 0.35;       // breathing room between scenes
 const TAIL = 0.8;       // hold on last frame
+const END_CARD = 1.6;   // extra time for the "Follow for more" end card
 const WPS = { en: 2.6, hi: 2.2 }; // words/sec when there is no voice
 
 /** Extra time an interactive scene needs after its narration: countdown, then the reveal. */
@@ -24,7 +25,7 @@ function voiceoverSegments(project, duration) {
     const vo = s.vo || { start: starts[i], end: starts[i] + 2 };
     const edited = s.narration.trim() !== (vo.text || '').trim();
     const words = !edited && vo.words?.length ? vo.words : wordTimings(s.narration, vo.start, Math.max(0.3, vo.end - vo.start));
-    const end = i < sc.length - 1 ? starts[i + 1] : Math.max(vo.end, duration) + TAIL;
+    const end = i < sc.length - 1 ? starts[i + 1] : Math.max(vo.end, duration) + TAIL + (project.endCard ? END_CARD : 0);
     // The audio can't stretch, so an interactive overlay fits inside the scene's own time.
     let marks = {};
     if (s.interactive) {
@@ -70,7 +71,7 @@ export async function buildTimeline(project, { onProgress } = {}) {
     const start = i === 0 ? 0 : t - GAP / 2;
     const speechStart = t;
     const q = quizTiming(s, speechStart + speech);
-    const end = speechStart + speech + q.extra + GAP / 2 + (i === project.scenes.length - 1 ? TAIL : 0);
+    const end = speechStart + speech + q.extra + GAP / 2 + (i === project.scenes.length - 1 ? TAIL + (project.endCard ? END_CARD : 0) : 0);
     scenes.push({
       ...q.marks,
       index: i, scene: s, start, end, speechStart, speechEnd: speechStart + speech,
@@ -94,7 +95,7 @@ export function estimateTimeline(project) {
     const speech = Math.max(1.6, words / (WPS[project.language] || 2.6));
     const start = i === 0 ? 0 : t - GAP / 2;
     const q = quizTiming(s, t + speech);
-    const end = t + speech + q.extra + GAP / 2 + (i === project.scenes.length - 1 ? TAIL : 0);
+    const end = t + speech + q.extra + GAP / 2 + (i === project.scenes.length - 1 ? TAIL + (project.endCard ? END_CARD : 0) : 0);
     scenes.push({ ...q.marks, index: i, scene: s, start, end, speechStart: t, speechEnd: t + speech, clip: null, words: wordTimings(s.narration, t, speech) });
     t += speech + q.extra + GAP;
   });

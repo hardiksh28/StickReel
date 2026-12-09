@@ -131,6 +131,7 @@ export function normalizeProject(p = {}) {
     watermark: p.watermark !== false,
     watermarkWithPass: p.watermarkWithPass === true,
     progress: p.progress !== false,
+    endCard: p.endCard !== false,
     voiceover: p.voiceover && typeof p.voiceover.id === 'string' && num(p.voiceover.duration) ? { id: p.voiceover.id.slice(0, 60), name: str(p.voiceover.name, 80), duration: +p.voiceover.duration } : null,
     scenes: scenes.length ? scenes : [normalizeScene({ narration: 'Hello!' })],
     createdAt: p.createdAt || Date.now(),

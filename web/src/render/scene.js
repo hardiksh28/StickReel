@@ -174,6 +174,7 @@ export function renderFrame(ctx, project, timeline, t, opts = {}) {
   if (quiz) drawInteractive(ctx, seg, t, L, theme, accent, opts.picks?.[seg.index]);
   drawTitle(ctx, quiz && s.interactive.question ? s.interactive.question : s.onScreenText, local, L, theme, accent, seg.index === 0);
   if (project.captions) drawCaptions(ctx, seg, t, L, theme, accent);
+  if (project.endCard && seg.index === timeline.scenes.length - 1) drawEndCard(ctx, t - (seg.speechEnd + 0.35), L, theme, accent);
 
   // scene wipe transition
   if (seg.index > 0 && local < 0.22) {
@@ -313,4 +314,34 @@ function drawBubble(ctx, text, head, L, theme, local, k) {
   ctx.fillStyle = '#14161c'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   lines.forEach((l, i) => ctx.fillText(l, bx + size * 0.6, by + size * 0.4 + size * 0.6 + i * size * 1.2));
   ctx.restore();
+}
+
+
+// "Follow for more" button that pops in after the last line and gets tapped.
+function drawEndCard(ctx, local, L, theme, accent) {
+  if (local <= 0) return;
+  const pop = easeOutBack(clamp01(local / 0.35));
+  const tap = local > 0.7 && local < 0.95 ? 0.92 : 1;
+  const size = Math.round(L.W * (L.vertical ? 0.06 : 0.034));
+  const label = 'Follow for more';
+  ctx.save();
+  ctx.font = `700 ${size}px ${FONT}`;
+  const w = ctx.measureText(label).width + size * 2.6, h = size * 2;
+  const cx = L.W / 2, cy = L.captionY;
+  ctx.translate(cx, cy); ctx.scale(pop * tap, pop * tap);
+  ctx.fillStyle = local > 0.8 ? '#1f9d55' : accent;
+  ctx.strokeStyle = '#14161c'; ctx.lineWidth = Math.max(3, size * 0.1);
+  ctx.beginPath(); ctx.roundRect(-w / 2, -h / 2, w, h, h / 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#14161c'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(local > 0.8 ? 'Following ✓' : label, size * 0.5, size * 0.05);
+  ctx.beginPath(); ctx.arc(-w / 2 + size * 1.1, 0, size * 0.42, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#14161c'; ctx.font = `700 ${Math.round(size * 0.7)}px ${FONT}`; ctx.fillText('+', -w / 2 + size * 1.1, size * 0.04);
+  ctx.restore();
+  // a stick-figure hand taps the button
+  const hx = cx + w * 0.3, hy = cy + h * 0.9 - Math.max(0, Math.sin(Math.min(1, local / 0.8) * Math.PI)) * h * 0.5;
+  if (local > 0.3) {
+    ctx.save(); ctx.strokeStyle = theme.ink; ctx.lineWidth = size * 0.22; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(hx + size * 1.4, hy + size * 1.6); ctx.lineTo(hx, hy); ctx.stroke();
+    ctx.fillStyle = theme.ink; ctx.beginPath(); ctx.arc(hx, hy, size * 0.28, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  }
 }

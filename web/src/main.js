@@ -34,8 +34,8 @@ function watermarkToggle(target, onChange) {
 const PREFS_KEY = 'stickreel:prefs';
 const loadPrefs = () => { try { return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}'); } catch { return {}; } };
 const savePrefs = (d) => {
-  const { theme, length, language, aspect, voice, voiceSpeed, music, captions, watermarkWithPass, progress, cast, format, captionPosition, captionSize } = d;
-  try { localStorage.setItem(PREFS_KEY, JSON.stringify({ theme, length, language, aspect, voice, voiceSpeed, music, captions, watermarkWithPass, progress, cast, format, captionPosition, captionSize })); } catch { /* private mode */ }
+  const { theme, length, language, aspect, voice, voiceSpeed, music, captions, watermarkWithPass, progress, endCard, cast, format, captionPosition, captionSize } = d;
+  try { localStorage.setItem(PREFS_KEY, JSON.stringify({ theme, length, language, aspect, voice, voiceSpeed, music, captions, watermarkWithPass, progress, endCard, cast, format, captionPosition, captionSize })); } catch { /* private mode */ }
 };
 
 const state = {
@@ -244,6 +244,7 @@ function ideaView() {
         toggle('Background music', d.music, (v) => set({ music: v }, false)),
         toggle('Word-by-word captions', d.captions, (v) => set({ captions: v }, false)),
         toggle('Progress bar', d.progress, (v) => set({ progress: v }, false)),
+        toggle('"Follow for more" end card', d.endCard, (v) => set({ endCard: v }, false)),
         watermarkToggle(state.draft, () => savePrefs(state.draft)))),
 
     voiceoverDrop(),
@@ -429,6 +430,7 @@ function scriptView() {
       h('div', { class: 'toggles stack' },
         toggle('Background music', p.music, (v) => set({ music: v })),
         toggle('Progress bar', p.progress, (v) => set({ progress: v })),
+        toggle('"Follow for more" end card', p.endCard, (v) => set({ endCard: v })),
         watermarkToggle(p, () => { touch(); render(); })),
       h('details', { class: 'more' }, h('summary', {}, 'Characters'), castEditor(p, () => { touch(); })),
       h('button', { class: 'btn primary big block', onclick: () => go('preview') }, 'Preview video')),

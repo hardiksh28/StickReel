@@ -11,7 +11,7 @@ export async function encodeProject(p) {
   const lean = {
     v: 1, title: p.title, topic: p.topic, theme: p.theme, aspect: p.aspect, language: p.language,
     voice: p.voice?.startsWith('gm_') || p.voice === 'upload' ? 'none' : p.voice,
-    music: p.music, captions: p.captions, captionPosition: p.captionPosition, captionSize: p.captionSize, progress: p.progress, cast: p.cast,
+    music: p.music, captions: p.captions, captionPosition: p.captionPosition, captionSize: p.captionSize, progress: p.progress, endCard: p.endCard, cast: p.cast,
     scenes: p.scenes.map(({ id, vo, ...rest }) => rest),
   };
   const bytes = new TextEncoder().encode(JSON.stringify(lean));
