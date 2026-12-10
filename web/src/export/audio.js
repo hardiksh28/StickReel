@@ -70,8 +70,8 @@ function music(ctx, out, duration, seedHue) {
       const t = t0 + i * beat / 2; if (t > duration) break;
       const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine';
       o.frequency.value = f(chord[i % 3] + (i >= 4 ? 12 : 0));
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
-      o.connect(g).connect(out); o.start(t); o.stop(t + 0.4);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.045, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
+      o.connect(g).connect(pad); o.start(t); o.stop(t + 0.4);
     }
     for (let i = 0; i < 4; i++) { // soft kick + hat
       const t = t0 + i * beat; if (t > duration) break;
@@ -87,7 +87,14 @@ export async function mixAudio(project, timeline, hue = 0) {
   const duration = timeline.duration;
   const ctx = new OfflineAudioContext(2, Math.ceil(duration * SR), SR);
   const master = ctx.createGain(); master.connect(ctx.destination);
-  const voiceBus = ctx.createGain(); voiceBus.gain.value = 1; voiceBus.connect(master);
+  // Voice chain: low-cut rumble, gentle presence lift, then soft compression so every word is even and clear.
+  const voiceBus = ctx.createGain(); voiceBus.gain.value = 1.1;
+  const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 80; hp.Q.value = 0.7;
+  const presence = ctx.createBiquadFilter(); presence.type = 'peaking'; presence.frequency.value = 3200; presence.Q.value = 0.9; presence.gain.value = 2.5;
+  const air = ctx.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 9000; air.gain.value = 1.5;
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -22; comp.knee.value = 8; comp.ratio.value = 3; comp.attack.value = 0.005; comp.release.value = 0.15;
+  voiceBus.connect(hp).connect(presence).connect(air).connect(comp).connect(master);
   const sfxBus = ctx.createGain(); sfxBus.gain.value = 0.6; sfxBus.connect(master);
   const musicBus = ctx.createGain(); musicBus.connect(master);
 
@@ -98,21 +105,21 @@ export async function mixAudio(project, timeline, hue = 0) {
     b.copyToChannel(vo.samples, 0);
     const src = ctx.createBufferSource(); src.buffer = b; src.connect(voiceBus); src.start(0);
   }
-  const musicLevel = hasVoice ? 0.55 : 1.0;
+  const musicLevel = hasVoice ? 0.38 : 1.0; // music sits well under the voice
   musicBus.gain.setValueAtTime(musicLevel, 0);
 
   for (const seg of timeline.scenes) {
     if (timeline.voiceover && seg.speechEnd > seg.speechStart) { // duck music under each spoken line
-      musicBus.gain.setTargetAtTime(0.55 * 0.45, Math.max(0, seg.speechStart - 0.1), 0.08);
-      musicBus.gain.setTargetAtTime(0.55, seg.speechEnd + 0.05, 0.2);
+      musicBus.gain.setTargetAtTime(musicLevel * 0.4, Math.max(0, seg.speechStart - 0.15), 0.1);
+      musicBus.gain.setTargetAtTime(musicLevel, seg.speechEnd + 0.1, 0.35);
     }
     if (seg.clip) {
       const b = ctx.createBuffer(1, seg.clip.samples.length, seg.clip.sampleRate);
       b.copyToChannel(seg.clip.samples, 0);
       const src = ctx.createBufferSource(); src.buffer = b; src.connect(voiceBus); src.start(seg.speechStart);
       // duck music under speech
-      musicBus.gain.setTargetAtTime(musicLevel * 0.45, seg.speechStart - 0.1, 0.08);
-      musicBus.gain.setTargetAtTime(musicLevel, seg.speechEnd + 0.05, 0.2);
+      musicBus.gain.setTargetAtTime(musicLevel * 0.4, Math.max(0, seg.speechStart - 0.15), 0.1);
+      musicBus.gain.setTargetAtTime(musicLevel, seg.speechEnd + 0.1, 0.35);
     }
     if (seg.qReveal != null) { // countdown ticks, then a ding on the reveal
       for (let tt = Math.ceil(seg.qStart); tt < seg.qReveal - 0.05; tt += 1) tick(ctx, sfxBus, tt);

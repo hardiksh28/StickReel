@@ -1,5 +1,5 @@
 // Turns a project + voice clips into an absolute timeline the renderer and mixer share.
-import { speak, wordTimings } from './tts.js';
+import { speak, wordTimings, speakScriptOnline, cacheClip } from './tts.js';
 import { getAudio } from '../store/db.js';
 
 const LEAD_IN = 0.25;   // silence before first line
@@ -56,11 +56,21 @@ export async function buildTimeline(project, { onProgress } = {}) {
   const worker = async () => {
     while (next < n) {
       const i = next++;
-      try { clips[i] = await speak(project.scenes[i].narration, project.voice, project.voiceSpeed || 1, project.language); }
+      try { clips[i] = await speak(project.scenes[i].narration, project.voice, project.voiceSpeed || 1, project.language, project.format); }
       catch (e) { failed++; console.warn('[timeline] voice failed, scene stays silent:', e.message); }
       onProgress?.(++done / n, `Voicing scene ${done} of ${n}`);
     }
   };
+  if (project.voice?.startsWith('gm_') && n > 1) {
+    // Online voices: record the whole script in one take for consistent tone (and one request).
+    onProgress?.(0.1, 'Recording the voice…');
+    try {
+      const texts = project.scenes.map((x) => x.narration);
+      const pieces = await speakScriptOnline(texts, project.voice, project.language, project.format);
+      if (pieces) pieces.forEach((clip, i) => { cacheClip(texts[i], project.voice, project.voiceSpeed || 1, clip); });
+      else console.info('[timeline] one-take split not reliable, voicing scene by scene');
+    } catch (e) { console.warn('[timeline] one-take voice failed, voicing scene by scene:', e.message); }
+  }
   if (project.voice && project.voice !== 'none' && project.voice !== 'upload') await Promise.all([worker(), worker(), worker()]);
   if (failed) onProgress?.(1, `${failed} scene(s) couldn't be voiced and will be silent`);
   for (let i = 0; i < n; i++) {

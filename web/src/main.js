@@ -7,7 +7,7 @@ import {
   normalizeProject, normalizeScene, POSES, EXPRESSIONS, PROPS, CAMERAS, SFX, LENGTHS, ACCESSORIES, FORMATS, uid,
 } from './core/schema.js';
 import { generateScript, regenerateScene } from './core/scriptgen.js';
-import { VOICES, speak, onVoiceProgress, serverHealth } from './core/tts.js';
+import { VOICES, speak, onVoiceProgress, serverHealth, voiceName } from './core/tts.js';
 import { buildTimeline, estimateTimeline } from './core/timeline.js';
 import { toSRT } from './core/captions.js';
 import { renderFrame, layoutFor, ensureFonts } from './render/scene.js';
@@ -21,11 +21,11 @@ import { h, $, toast, fmtTime, titleCase, download, slug, debounce, autoGrow } f
 import { thumbCanvas, paintThumb } from './ui/thumb.js';
 import { passActive, passInfo, refreshPass, formatExpiry } from './core/pass.js';
 
-// Free exports always carry the small tag; a Week Pass makes it optional (off by default).
+// Free exports always carry the "Made with StickReel" badge; a Week Pass makes it optional (off by default).
 const withPass = (p) => ({ ...p, watermark: passActive() ? !!p.watermarkWithPass : true });
 function watermarkToggle(target, onChange) {
   if (!passActive()) {
-    return h('p', { class: 'tiny pass-hint' }, 'Free exports include a small "made with StickReel" tag. ', h('a', { href: '/pricing.html' }, 'Remove it for $2 a week'), '.');
+    return h('p', { class: 'tiny pass-hint' }, 'Free exports show a "Made with StickReel" badge in the corner. ', h('a', { href: '/pricing.html' }, 'Remove it for $2 a week'), '.');
   }
   return toggle('Keep the "made with StickReel" tag', !!target.watermarkWithPass, (v) => { target.watermarkWithPass = v; onChange(); });
 }
@@ -48,8 +48,15 @@ const state = {
   libraryOpen: false,
 };
 let health = {}; // which optional server features exist (online voice)
-const voiceOptions = (current) => VOICES.map((v) => h('option', { value: v.id, selected: current === v.id, disabled: v.online && health.tts === false },
-  v.online && health.tts === false ? `${v.label} (not set up)` : v.label));
+// Grouped, named voices. Hindi puts the online voices (which speak Hindi) first.
+function voiceOptions(current, language = 'en') {
+  const opt = (v) => h('option', { value: v.id, selected: current === v.id, disabled: v.online && health.tts === false },
+    v.online && health.tts === false ? `${v.label} (not set up)` : v.label);
+  const online = h('optgroup', { label: language === 'hi' ? 'Online voices: speak Hindi and English' : 'Online voices: best quality, also speak Hindi' }, ...VOICES.filter((v) => v.group === 'online').map(opt));
+  const device = h('optgroup', { label: 'On-device voices: English, private, free' }, ...VOICES.filter((v) => v.group === 'device').map(opt));
+  const none = VOICES.filter((v) => v.group === 'none').map(opt);
+  return language === 'hi' ? [online, device, ...none] : [device, online, ...none];
+}
 window.__stickreel = { state, go: (s) => go(s) }; // debugging & automated tests
 
 function invalidate() { state.timeline = null; state.audio = null; }
@@ -231,7 +238,7 @@ function ideaView() {
         h('span', { class: 'label' }, 'Voice'),
         h('div', { class: 'row' },
           h('select', { 'aria-label': 'Voice', onchange: (e) => set({ voice: e.target.value }, false) },
-            ...voiceOptions(d.voice)),
+            ...voiceOptions(d.voice, d.language)),
           h('select', { 'aria-label': 'Voice speed', class: 'narrow', onchange: (e) => set({ voiceSpeed: +e.target.value }, false) },
             ...[[0.9, 'Slower'], [1, 'Normal'], [1.15, 'Faster']].map(([v, t]) => h('option', { value: v, selected: d.voiceSpeed === v }, t))),
           h('button', { class: 'btn sm', onclick: previewVoice }, 'Hear it')))),
@@ -329,8 +336,9 @@ async function previewVoice(e) {
   const btn = e.currentTarget; btn.disabled = true; btn.textContent = 'Loading…';
   const off = onVoiceProgress((p) => { btn.textContent = `Loading ${Math.round(p.progress || 0)}%`; });
   try {
-    const sample = state.draft.language === 'hi' ? 'नमस्ते! मैं आपका स्टिकमैन हूँ। चलिए कुछ मज़ेदार बनाते हैं।' : 'Hi! I am your stickman narrator. Let us make something great.';
-    const clip = await speak(sample, v, state.draft.voiceSpeed, state.draft.language);
+    const nm = voiceName(v);
+    const sample = state.draft.language === 'hi' ? `नमस्ते! मैं ${nm} हूँ। चलिए आज कुछ मज़ेदार सीखते हैं।` : `Hi, I'm ${nm}! Let's explain something amazing in under a minute.`;
+    const clip = await speak(sample, v, state.draft.voiceSpeed, state.draft.language, state.draft.format);
     const ac = new AudioContext();
     const b = ac.createBuffer(1, clip.samples.length, clip.sampleRate); b.copyToChannel(clip.samples, 0);
     const s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination); s.start();
@@ -423,7 +431,7 @@ function scriptView() {
       chipGroup('Style', p.theme, Object.entries(THEME_DEFS).map(([k, t]) => [k, t.label]), (v) => set({ theme: v })),
       chipGroup('Shape', p.aspect, [['9:16', '9:16'], ['16:9', '16:9'], ['1:1', '1:1']], (v) => set({ aspect: v })),
       vo ? voiceoverPanel(p) : h('div', { class: 'field' }, h('span', { class: 'label' }, 'Voice'),
-        h('select', { 'aria-label': 'Voice', onchange: (e) => set({ voice: e.target.value }) }, ...voiceOptions(p.voice))),
+        h('select', { 'aria-label': 'Voice', onchange: (e) => set({ voice: e.target.value }) }, ...voiceOptions(p.voice, p.language))),
       chipGroup('Captions', p.captions ? p.captionPosition : 'off', [['bottom', 'Bottom'], ['middle', 'Middle'], ['off', 'Off']],
         (v) => set(v === 'off' ? { captions: false } : { captions: true, captionPosition: v })),
       p.captions ? chipGroup('Caption size', p.captionSize, [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']], (v) => set({ captionSize: v })) : null,
@@ -579,7 +587,7 @@ function previewView() {
       h('h2', { class: 'side-title' }, 'Export'),
       passActive()
         ? h('p', { class: 'tiny pass-hint ok' }, `Week Pass active until ${formatExpiry(passInfo().exp)}. No watermark.`)
-        : h('p', { class: 'tiny pass-hint' }, 'Exports include a small tag. ', h('a', { href: '/pricing.html' }, 'Remove it for $2 a week'), '.'),
+        : h('p', { class: 'tiny pass-hint' }, 'Free exports show a "Made with StickReel" badge. ', h('a', { href: '/pricing.html' }, 'Remove it for $2 a week'), '.'),
       qualitySel, exportBtn, bar, exportStatus, result,
       h('h3', { class: 'side-sub' }, 'Also download'), extras,
       h('h3', { class: 'side-sub' }, 'Share'), shareBox,

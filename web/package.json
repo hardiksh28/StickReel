@@ -9,7 +9,8 @@
     "test": "node tests/smoke.mjs",
     "test:api": "node --test ../worker/test/*.test.js",
     "seo": "node scripts/build-seo.mjs",
-    "predev": "node scripts/build-seo.mjs"
+    "predev": "node scripts/build-seo.mjs",
+    "test:unit": "node --test tests/*.test.mjs"
   },
   "license": "ISC",
   "dependencies": {

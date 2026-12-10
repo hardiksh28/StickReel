@@ -20,6 +20,9 @@ jobs:
         run: npm ci
       - name: API tests
         run: node --test worker/test/*.test.js
+      - name: Unit tests
+        working-directory: web
+        run: npm run test:unit
       - name: Build
         working-directory: web
         run: npm run build

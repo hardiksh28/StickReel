@@ -173,28 +173,51 @@ export async function verifyPass(token, secret) {
 
 // ---------------- online voice (Gemini TTS, 100+ languages incl. Hindi) ----------------
 
-const TTS_VOICES = ['Kore', 'Puck', 'Charon', 'Aoede', 'Fenrir', 'Leda', 'Orus', 'Zephyr'];
+const TTS_VOICES = ['Kore', 'Sulafat', 'Aoede', 'Leda', 'Despina', 'Gacrux', 'Puck', 'Sadaltager', 'Charon', 'Achird', 'Fenrir', 'Algenib',
+  'Zephyr', 'Orus', 'Callirrhoe', 'Autonoe', 'Enceladus', 'Iapetus', 'Umbriel', 'Algieba', 'Erinome', 'Rasalgethi', 'Laomedeia', 'Achernar',
+  'Alnilam', 'Schedar', 'Pulcherrima', 'Zubenelgenubi', 'Vindemiatrix', 'Sadachbia'];
+
+const TTS_STYLE = {
+  en: 'Narrate like a popular YouTube explainer creator: friendly, clear and confident, with natural rises and falls in pitch, light emphasis on key words, and a lively but unhurried pace. Sound human, never robotic or monotone.',
+  hi: 'स्वाभाविक, बातचीत वाली हिंदी में बोलें, जैसे कोई लोकप्रिय भारतीय YouTube एक्सप्लेनर। Speak natural conversational Hindi like a popular Indian YouTube explainer: warm, clear and expressive, with correct Hindi pronunciation; say English words such as UPI, app or bank the way Indians naturally say them. Lively but unhurried, never robotic.',
+};
+const TTS_FORMAT = {
+  story: ' Tell it like a storyteller, building a little suspense before the turning point.',
+  quiz: ' Sound like an excited quiz host who wants the viewer to guess.',
+  top5: ' Use punchy countdown energy.',
+  myth: ' Sound playful and a little surprised when busting each myth.',
+  versus: ' Sound fair and curious, like a friendly debate host.',
+};
 
 async function handleTTS(body, env, cors) {
   if (!env.GEMINI_API_KEY) return json({ error: 'The online voice isn\'t set up on this server.' }, 503, cors);
-  const text = String(body.text || '').trim().slice(0, 600);
-  if (!text) return json({ error: 'No text to speak' }, 400, cors);
+  // One line (`text`) or a whole script (`texts`) in one take, scenes separated by long pauses.
+  const parts = (Array.isArray(body.texts) ? body.texts : [body.text]).map((t) => String(t || '').trim().slice(0, 600)).filter(Boolean).slice(0, 30);
+  if (!parts.length) return json({ error: 'No text to speak' }, 400, cors);
+  const text = parts.join('\n<long pause>\n').slice(0, 6000);
   const voice = TTS_VOICES.includes(body.voice) ? body.voice : 'Kore';
-  const style = body.language === 'hi' ? 'Speak in natural, friendly conversational Hindi, like a YouTube explainer.' : 'Speak like an energetic, friendly YouTube explainer.';
-  const r = await timedFetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-    body: JSON.stringify({
-      model: env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-lite-tts',
-      input: [{ type: 'user_input', content: [{ type: 'text', text, annotations: [{ type: 'speech_metadata', style }] }] }],
-      response_format: { type: 'audio', mime_type: 'audio/wav' },
-      generation_config: { speech_config: [{ voice }] },
-    }),
-  }, 40000);
-  const d = await r.json();
-  const audio = findAudio(d);
-  if (!audio) throw Object.assign(new Error('no audio in TTS response'), { status: 502, publicMessage: 'The online voice returned no audio. Try again.' });
-  return json({ audio: audio.data, mime: audio.mime || 'audio/wav' }, 200, cors);
+  const lang = body.language === 'hi' ? 'hi' : 'en';
+  const style = TTS_STYLE[lang] + (TTS_FORMAT[body.format] || '');
+  const models = [env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-tts', env.GEMINI_TTS_FALLBACK_MODEL || 'gemini-3.8-flash-lite-tts'];
+  let lastErr;
+  for (const [idx, model] of [...new Set(models)].entries()) {
+    try {
+      const r = await timedFetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+        body: JSON.stringify({
+          model,
+          input: [{ type: 'user_input', content: [{ type: 'text', text, annotations: [{ type: 'speech_metadata', style }] }] }],
+          response_format: { type: 'audio', mime_type: 'audio/wav' },
+          generation_config: { speech_config: [{ voice }] },
+        }),
+      }, idx === 0 ? 38000 : 20000); // stays inside Vercel's 60 s function limit
+      const audio = findAudio(await r.json());
+      if (audio) return json({ audio: audio.data, mime: audio.mime || 'audio/wav', model, parts: parts.length }, 200, cors);
+      lastErr = new Error('no audio in TTS response');
+    } catch (e) { lastErr = e; console.warn(`[tts] ${model} failed:`, e.message); }
+  }
+  throw Object.assign(lastErr || new Error('tts failed'), { status: 502, publicMessage: 'The online voice is busy right now. Try again in a minute, or pick an on-device voice.' });
 }
 
 // Tolerant search for base64 audio in Interactions (steps[].content[]) or generateContent (inlineData) shapes.

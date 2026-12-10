@@ -155,3 +155,20 @@ test('storyboard keeps the user\'s words and adds visuals', async () => {
   assert.equal(d.scenes[0].characters[0].pose, 'wave');
   assert.equal(d.scenes[1].prop, 'none');
 });
+
+test('/api/tts: whole script in one take with long pauses; quality model first, lite fallback', async () => {
+  const realFetch = globalThis.fetch; const models = []; let text;
+  globalThis.fetch = async (url, init) => {
+    const b = JSON.parse(init.body); models.push(b.model); text = b.input[0].content[0].text;
+    if (b.model === 'gemini-3.8-flash-tts') return new Response('quota', { status: 429 });
+    return new Response(JSON.stringify({ steps: [{ content: [{ type: 'audio', data: 'AAAA' }] }] }));
+  };
+  try {
+    const res = await call('/api/tts', { texts: ['One.', 'Two.', 'Three.'], voice: 'Sulafat', language: 'hi', format: 'quiz' }, { GEMINI_API_KEY: 'k' }, '2.2.2.2');
+    const d = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(d.parts, 3);
+    assert.deepEqual(models, ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts']);
+    assert.equal(text, 'One.\n<long pause>\nTwo.\n<long pause>\nThree.');
+  } finally { globalThis.fetch = realFetch; }
+});

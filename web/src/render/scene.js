@@ -15,12 +15,12 @@ const easeInOut = (x) => x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
 export function layoutFor(project) {
   const { width: W, height: H } = ASPECTS[project.aspect] || ASPECTS['9:16'];
   const vertical = H > W;
-  const figH = H * (vertical ? 0.38 : H === W ? 0.44 : 0.52);
+  const figH = H * (vertical ? 0.38 : H === W ? 0.44 : 0.47);
   return {
     W, H, vertical,
     k: figH / FIGURE_HEIGHT,
     groundY: H * (vertical ? 0.71 : 0.82),
-    titleY: H * (vertical ? 0.2 : 0.16),
+    titleY: H * (vertical ? 0.2 : H === W ? 0.18 : 0.23), // wide: lower, so the corner badge never touches it
     captionY: project.captionPosition === 'middle' ? H * (vertical ? 0.5 : 0.55) : H * (vertical ? 0.80 : 0.91),
     captionSize: project.captionSize || 'm',
     sideX: { left: W * (vertical ? 0.28 : 0.3), center: W * 0.5, right: W * (vertical ? 0.72 : 0.7) },
@@ -190,13 +190,7 @@ export function renderFrame(ctx, project, timeline, t, opts = {}) {
     ctx.fillStyle = accent; ctx.fillRect(0, 0, L.W * Math.min(1, t / timeline.duration), h);
   }
 
-  if (project.watermark) {
-    const size = Math.round(L.W * 0.026);
-    ctx.font = `700 ${size}px ${FONT}`; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
-    ctx.globalAlpha = 0.55; ctx.fillStyle = theme.textColor;
-    ctx.fillText('made with StickReel', L.W - size, size * 2.6);
-    ctx.globalAlpha = 1;
-  }
+  if (project.watermark) drawWatermark(ctx, t, L);
   ctx.restore();
 }
 
@@ -344,4 +338,40 @@ function drawEndCard(ctx, local, L, theme, accent) {
     ctx.beginPath(); ctx.moveTo(hx + size * 1.4, hy + size * 1.6); ctx.lineTo(hx, hy); ctx.stroke();
     ctx.fillStyle = theme.ink; ctx.beginPath(); ctx.arc(hx, hy, size * 0.28, 0, Math.PI * 2); ctx.fill(); ctx.restore();
   }
+}
+
+
+// Free-export badge: big enough to notice, and it switches corners so it can't simply be cropped out.
+function drawWatermark(ctx, t, L) {
+  const wide = L.W > L.H;
+  const size = Math.round(L.W * (L.vertical ? 0.054 : wide ? 0.026 : 0.042));
+  const period = 6, phase = (t % (period * 2)) / period; // 0..2
+  const left = phase >= 1;
+  const local = phase % 1;
+  const fade = Math.min(1, local * period / 0.35, (1 - local) * period / 0.35);
+  ctx.save();
+  ctx.font = `700 ${size}px ${FONT}`;
+  const text = 'Made with StickReel';
+  const iconW = size * 1.1;
+  const w = ctx.measureText(text).width + iconW + size * 1.3, h = size * 1.75;
+  const margin = size * 0.7;
+  const x = left ? margin : L.W - w - margin;
+  const y = Math.max(margin, L.H * 0.012) + size * 0.4;
+  ctx.globalAlpha = 0.9 * Math.max(0, fade);
+  ctx.fillStyle = 'rgba(20, 22, 28, 0.82)';
+  ctx.strokeStyle = 'rgba(255, 233, 77, 0.95)'; ctx.lineWidth = Math.max(2, size * 0.08);
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, h / 2); ctx.fill(); ctx.stroke();
+  // tiny stick figure icon
+  const cx = x + size * 0.65 + iconW / 2, cy = y + h / 2;
+  ctx.strokeStyle = '#ffe94d'; ctx.lineWidth = Math.max(2, size * 0.1); ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(cx, cy - size * 0.38, size * 0.17, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - size * 0.2); ctx.lineTo(cx, cy + size * 0.18);
+  ctx.moveTo(cx, cy + size * 0.18); ctx.lineTo(cx - size * 0.2, cy + size * 0.48);
+  ctx.moveTo(cx, cy + size * 0.18); ctx.lineTo(cx + size * 0.2, cy + size * 0.48);
+  ctx.moveTo(cx - size * 0.28, cy - size * 0.02); ctx.lineTo(cx + size * 0.3, cy - size * 0.24);
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, x + size * 0.65 + iconW + size * 0.25, y + h / 2 + size * 0.05);
+  ctx.restore();
 }
