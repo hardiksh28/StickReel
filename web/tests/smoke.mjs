@@ -74,6 +74,12 @@ try {
     await p2.waitForFunction(() => window.__stickreel.state.timeline, null, { timeout: 60_000 });
     const voiced = await p2.evaluate(() => window.__stickreel.state.timeline.scenes.filter((s) => s.clip).length);
     assert.ok(voiced >= 3, `expected voiced scenes, got ${voiced}`);
+    // A Hindi project left on an English-only on-device voice must still be fully voiced (routed online).
+    await p2.evaluate(() => { const st = window.__stickreel.state; st.project.voice = 'af_heart'; st.timeline = null; st.audio = null; window.__stickreel.go('preview'); });
+    await p2.click('button[aria-label=Play]');
+    await p2.waitForFunction(() => window.__stickreel.state.timeline, null, { timeout: 60_000 });
+    const voiced2 = await p2.evaluate(() => window.__stickreel.state.timeline.scenes.filter((s) => s.clip).length);
+    assert.ok(voiced2 >= 3, `Hindi + on-device voice should be routed to an online voice, got ${voiced2} voiced`);
     await ctx.close();
   });
 

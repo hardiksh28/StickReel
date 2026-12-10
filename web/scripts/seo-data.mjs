@@ -214,6 +214,110 @@ export const KEYWORD_PAGES = [
     examples: ex('upi-kaise-kaam-karta-hai', 'how-upi-works', 'what-is-gst', 'sip-explained'),
     faq: [['क्या यह फ्री है?', 'हाँ। वीडियो बनाना और डाउनलोड करना फ्री है। फ्री वीडियो पर छोटा "made with StickReel" टैग आता है, जिसे $2 के Week Pass से 7 दिन के लिए हटाया जा सकता है।'], ['क्या हिंदी आवाज़ मिलती है?', 'हाँ, ऑनलाइन आवाज़ें हिंदी बोलती हैं। या अपनी हिंदी वॉइसओवर फाइल अपलोड करें।'], ['क्या मोबाइल पर चलता है?', 'हाँ, मोबाइल ब्राउज़र में चलता है। पुराने फोन पर 720p चुनें।']],
   },
+
+  {
+    slug: 'youtube-shorts-maker', short: 'YouTube Shorts maker', kicker: 'Free YouTube Shorts maker',
+    title: 'Free YouTube Shorts Maker with AI: script, voice, captions | StickReel',
+    description: 'Make YouTube Shorts from a topic in about a minute. AI script, natural voice (Hindi or English), word-by-word captions and stickman animation. Free.',
+    h1: 'Make YouTube Shorts in about a minute',
+    lead: 'Type a topic. StickReel writes a Short with a strong hook, animates it with stick figures, adds a natural voice and captions, and exports a vertical 1080p MP4.',
+    placeholder: '3 facts about black holes', format: 'top5',
+    sections: [
+      ['Everything a Short needs', 'A hook on the first frame, a new scene every few seconds, captions that follow the voice, a progress bar, background music and a "Follow for more" end card. All of it is generated, and all of it is editable.'],
+      ['Voices with names', 'Pick from named voices like Maya, Ethan, Ananya or Arjun. On-device voices are private and free; online voices also speak Hindi and sound like a real creator.'],
+      ['Post more often', 'Because each Short takes about a minute, posting daily becomes realistic. Use templates for ideas and keep your character\'s look the same so viewers recognise your channel.'],
+    ],
+    steps: [['Type a topic', 'Or open a template.'], ['Pick 9:16, a format and a voice', 'Top 5, Quiz and Myth vs fact work well.'], ['Download and upload', 'Add your title and hashtags in YouTube.']],
+    examples: ex('why-we-get-goosebumps', 'how-gps-works', 'world-capitals-quiz', 'how-credit-cards-work'),
+    faq: [['How long can a Short be?', 'StickReel makes 30 to 90 second videos, which fits YouTube Shorts.'], ['Is it really free?', 'Yes. Free exports show a "Made with StickReel" badge; a $2 Week Pass removes it for 7 days.'], ['Can I make Shorts in Hindi?', 'Yes. Choose Hindi and an online voice, or upload your own Hindi voiceover.']],
+  },
+  {
+    slug: 'free-ai-video-generator-no-sign-up', short: 'AI video generator, no sign-up', kicker: 'No account needed',
+    title: 'Free AI Video Generator, No Sign-up Needed | StickReel',
+    description: 'Generate AI explainer videos free without creating an account. Open the studio, type a topic, download an MP4. Your projects stay in your browser.',
+    h1: 'A free AI video generator with no sign-up',
+    lead: 'No email, no password, no trial that runs out. Open the studio, type a topic and download your video. Projects are saved in your own browser.',
+    placeholder: 'How do vaccines work?', format: 'explainer',
+    sections: [
+      ['Why no account?', 'StickReel makes the video on your device, so there\'s nothing to store on our servers and no reason to make you sign up. It also means your work stays private.'],
+      ['What\'s free', 'Unlimited videos and MP4 exports, AI scripts, all formats and styles, on-device and online voices, quizzes and voiceover upload. Free exports show a "Made with StickReel" badge.'],
+    ],
+    examples: ex('how-vaccines-work', 'what-is-ai', 'what-is-inflation'),
+    faq: [['Where are my videos saved?', 'In your browser on this device. Download a project file to back it up.'], ['Is there a limit?', 'The free AI script writer has a daily limit. When it\'s reached, a built-in template is used and you can still export.']],
+  },
+  {
+    slug: 'ai-cartoon-video-maker', short: 'AI cartoon video maker', kicker: 'Cartoon explainers',
+    title: 'AI Cartoon Video Maker: stick figure cartoons from text | StickReel',
+    description: 'Make simple cartoon videos with AI: stick figure characters act out your script with expressions, props and speech bubbles. Free, in your browser.',
+    h1: 'Make simple cartoon videos from text',
+    lead: 'Stick figure cartoons are quick to understand and fun to watch. StickReel turns your text into a cartoon with characters, expressions, props and speech bubbles.',
+    placeholder: 'Two friends argue about pizza toppings', format: 'versus',
+    sections: [
+      ['Characters with personality', 'Give each character an ink colour and an accessory: glasses, a cap, a bow, a tie, a crown, headphones or hair. They show seven expressions and 16 poses.'],
+      ['Speech bubbles and dialogue', 'Add a friend to any scene and give them a punchline in a speech bubble. The A vs B and Story time formats are built for dialogue.'],
+    ],
+    examples: ex('renting-vs-buying', 'how-to-wake-up-early', 'fd-vs-sip'),
+    faq: [['Can I draw my own characters?', 'Not yet. You can customise the stick figures\' colours, accessories, poses and expressions.'], ['Is it suitable for kids?', 'Stick figure cartoons work well for younger audiences. An adult should create and review the videos.']],
+  },
+  {
+    slug: 'ai-voiceover-video-maker', short: 'AI voiceover video maker', kicker: 'Named AI voices',
+    title: 'AI Voiceover Video Maker: natural Hindi and English voices | StickReel',
+    description: 'Add natural AI voiceovers to animated videos. 18 named voices: private on-device English voices and online voices that speak Hindi and 100+ languages.',
+    h1: 'Animated videos with natural AI voices',
+    lead: 'Pick a voice by name, hear it, and StickReel voices your whole script in one take, so the tone stays consistent from the first line to the last.',
+    placeholder: 'Why do we dream?', format: 'explainer',
+    sections: [
+      ['On-device voices', 'Maya, Bella, Ethan, Jake, Emma and George speak English and run entirely in your browser: free, private and offline after the first download.'],
+      ['Online voices', 'Ananya, Meera, Priya, Isha, Kavya, Sunita, Arjun, Rohan, Vikram, Kabir, Aditya and Raghav speak Hindi, English and 100+ languages, with natural delivery styled for explainers.'],
+      ['Clean, balanced sound', 'Every voice is trimmed, gently compressed and brightened for clarity, and the music automatically gets quieter while someone is speaking.'],
+    ],
+    examples: ex('why-we-dream', 'upi-kaise-kaam-karta-hai', 'how-the-heart-works'),
+    faq: [['Can I use my own voice?', 'Yes. Upload a recording or an ElevenLabs file and the video is timed to it.'], ['Which voice is best for Hindi?', 'Any online voice. Meera and Ananya are popular for warm explainers; Arjun and Rohan for energetic or teacher-like videos.']],
+  },
+  {
+    slug: 'science-video-maker-for-students', short: 'Science video maker', kicker: 'For students',
+    title: 'Science Video Maker for Students (Free) | StickReel',
+    description: 'Make short animated science videos for school projects and revision. Type a topic, get a stickman explainer with captions and a quiz. Free.',
+    h1: 'Science videos for school projects and revision',
+    lead: 'Turn a science topic into a short animated video for a project, a presentation or revision. Add a quiz to test yourself or your class.',
+    placeholder: 'Photosynthesis explained simply', format: 'explainer',
+    sections: [
+      ['Learn by explaining', 'Making a video forces you to explain the idea simply, which is one of the best ways to remember it. Edit the AI\'s script into your own words.'],
+      ['Built-in quizzes', 'Turn any scene into a multiple-choice question with a countdown, then share an interactive link with classmates.'],
+    ],
+    examples: ex('photosynthesis-explained', 'how-the-heart-works', 'how-earthquakes-happen', 'human-body-quiz'),
+    faq: [['Can I use it for a school project?', 'Yes. Check every fact with your textbook or teacher, and put the script in your own words.'], ['Does it work on a school laptop?', 'It runs in any modern browser with nothing to install.']],
+  },
+  {
+    slug: 'finance-explainer-video-maker', short: 'Finance explainer maker', kicker: 'Money explainers',
+    title: 'Finance Explainer Video Maker for Money Creators | StickReel',
+    description: 'Create animated money explainers: SIP, mutual funds, credit scores, budgeting. AI script, Hindi or English voice, captions. Free stickman video maker.',
+    h1: 'Money explainers, animated in a minute',
+    lead: 'Finance channels thrive on clear, regular explainers. StickReel turns topics like SIPs, credit scores and budgeting into animated Shorts with a voice and captions.',
+    placeholder: 'What is a mutual fund?', format: 'explainer',
+    sections: [
+      ['Formats that work for money content', 'Explainers for concepts, A vs B for decisions (FD vs SIP, rent vs buy), Myth vs fact for misconceptions, and Top 5 for habits and mistakes.'],
+      ['Stay responsible', 'The AI is told not to invent statistics or promise returns. Add a simple disclaimer line such as "investments carry risk" and check every number before posting.'],
+    ],
+    examples: ex('what-is-a-mutual-fund', 'fd-vs-sip', 'sip-explained', 'credit-score-basics', 'save-money-on-a-small-salary'),
+    faq: [['Can I give investment advice in my videos?', 'Rules about financial advice vary by country. Keep videos educational, avoid promising returns, and add a disclaimer.'], ['Hindi finance videos?', 'Yes. Hindi scripts, captions and voices are supported.']],
+  },
+  {
+    slug: 'hindi-shorts-maker', short: 'Hindi Shorts maker', kicker: 'हिंदी Shorts', lang: 'hi',
+    alternates: [{ lang: 'hi', path: '/hindi-shorts-maker/' }, { lang: 'en', path: '/youtube-shorts-maker/' }],
+    title: 'हिंदी YouTube Shorts मेकर: AI आवाज़ और कैप्शन के साथ | StickReel',
+    description: 'हिंदी में YouTube Shorts और Reels बनाएं। AI हिंदी स्क्रिप्ट लिखता है, नाम वाली हिंदी आवाज़ें (अनन्या, मीरा, अर्जुन), कैप्शन और स्टिकमैन एनिमेशन। फ्री।',
+    h1: 'हिंदी Shorts, एक मिनट में',
+    lead: 'विषय लिखिए, StickReel हिंदी में स्क्रिप्ट लिखेगा, स्टिकमैन से एनिमेट करेगा और अनन्या, मीरा या अर्जुन जैसी स्वाभाविक हिंदी आवाज़ में बोलेगा।',
+    placeholder: 'SIP क्या है?', format: 'explainer',
+    sections: [
+      ['हिंदी आवाज़ें, नाम के साथ', 'अनन्या, मीरा, प्रिया, ईशा, अर्जुन, रोहन, विक्रम और दूसरी ऑनलाइन आवाज़ें स्वाभाविक हिंदी बोलती हैं। पूरी स्क्रिप्ट एक ही बार में रिकॉर्ड होती है, ताकि आवाज़ शुरू से अंत तक एक जैसी रहे।'],
+      ['Shorts के लिए तैयार', 'पहले फ्रेम पर हुक, बड़े कैप्शन, प्रोग्रेस बार और आखिर में "Follow for more" बटन।'],
+    ],
+    steps: [['भाषा में हिन्दी चुनें', 'और कोई ऑनलाइन आवाज़।'], ['विषय लिखें', 'जैसे "GST क्या है?"।'], ['MP4 डाउनलोड करें', 'Shorts या Reels पर पोस्ट करें।']],
+    examples: ex('upi-kaise-kaam-karta-hai', 'what-is-gst', 'what-is-aadhaar', 'india-gk-quiz'),
+    faq: [['क्या यह फ्री है?', 'हाँ। फ्री वीडियो पर "Made with StickReel" बैज आता है, जिसे $2 के Week Pass से 7 दिन के लिए हटा सकते हैं।'], ['सबसे अच्छी हिंदी आवाज़ कौन-सी है?', 'मीरा और अनन्या गर्मजोशी भरे एक्सप्लेनर के लिए, अर्जुन और रोहन जोशीले या टीचर जैसे वीडियो के लिए।']],
+  },
 ];
 
 // ---------------------------------------------------------------- templates
@@ -403,6 +507,175 @@ export const TEMPLATES = [
     look: 'Chalkboard with a 5 second countdown.',
     quizzes: [{ i: 1, question: 'Largest state by area?', options: ['Uttar Pradesh', 'Maharashtra', 'Rajasthan', 'Madhya Pradesh'], answer: 2 }, { i: 2, question: 'Capital of India?', options: ['Mumbai', 'New Delhi', 'Kolkata', 'Bengaluru'], answer: 1 }, { i: 3, question: 'How many states?', options: ['25', '28', '29', '30'], answer: 1 }],
     tips: ['Answers: Rajasthan, New Delhi, 28 states (as of 2024).', 'Double-check numbers before publishing.'] }),
+
+  // ---- added round 2
+  T({ slug: 'what-is-a-mutual-fund', title: 'What is a mutual fund?', topic: 'What is a mutual fund', category: 'money',
+    hook: 'Many people pool money, one expert invests it.',
+    why: 'Mutual funds are one of the most searched beginner investing topics in India; a pooled-money picture makes it click.',
+    lines: ['Want to invest but don\'t know which stocks to pick?', 'A mutual fund pools money from many people like you.', 'A professional fund manager invests that money in many stocks or bonds.', 'You own a small slice of the whole basket, called units.', 'Spreading money across many investments lowers the risk of any single one.', 'Investments carry risk, so read the details and start small. Follow for more!'],
+    look: 'Neon Night with money and chart-up props.', tips: ['Always mention that mutual funds are subject to market risk.', 'Pair it with the SIP template as a series.'] }),
+  T({ slug: 'fd-vs-sip', title: 'FD vs SIP', topic: 'Fixed deposit vs SIP: which is better', category: 'money', format: 'versus',
+    hook: 'Safe and steady, or growth with ups and downs?',
+    why: 'A classic Indian money debate. Two stickmen and a poll at the end drive comments.',
+    lines: ['FD or SIP: where should your money go?', 'A fixed deposit gives a fixed interest rate and your money is very safe.', 'A SIP invests in mutual funds, so it can grow more but also go up and down.', 'FDs suit short-term goals and money you can\'t risk.', 'SIPs suit long-term goals where you can wait out the ups and downs.', 'Team FD or team SIP? Comment below!'],
+    look: 'Paper Doodle, two characters: one with glasses (FD), one with a cap (SIP).', tips: ['Add a poll on the last scene: FD vs SIP.', 'Do not promise returns.'] }),
+  T({ slug: 'how-credit-cards-work', title: 'How credit cards work', topic: 'How credit cards work', category: 'money',
+    hook: 'It\'s a short loan, not free money.',
+    why: 'First-time card users search this constantly, and the "interest-free period" twist is genuinely useful.',
+    lines: ['Is a credit card free money? Not at all.', 'When you swipe, the bank pays the shop and you owe the bank.', 'At the end of the month you get a bill.', 'Pay the full amount by the due date and you usually pay no interest.', 'Pay only the minimum and high interest starts adding up fast.', 'Use it like a debit card and pay in full. Follow for more money tips!'],
+    look: 'Neon Night with the card and warning props.', tips: ['Show "Pay in full" as the big text on the key scene.'] }),
+  T({ slug: 'good-debt-vs-bad-debt', title: 'Good debt vs bad debt', topic: 'Good debt vs bad debt', category: 'money', format: 'versus',
+    hook: 'Not all loans are the same.',
+    why: 'A simple framework that money creators can turn into a series.',
+    lines: ['Is all debt bad? Not exactly.', 'Good debt helps you build something, like an education loan for a skill.', 'Bad debt pays for things that lose value, like shopping on a credit card you can\'t repay.', 'The key question: will this loan help me earn or save more later?', 'Even good debt is risky if the payments are too big for your income.', 'What\'s one loan you think is worth it? Comment below!'],
+    tips: ['Turn the last scene into a poll.'] }),
+  T({ slug: 'what-is-ppf', title: 'What is PPF?', topic: 'What is PPF (Public Provident Fund)', category: 'money',
+    hook: 'A long-term, government-backed savings scheme.',
+    why: 'PPF is a popular safe-savings topic in India with steady search demand.',
+    lines: ['Looking for a safe way to save for the long term?', 'PPF stands for Public Provident Fund, a savings scheme backed by the Government of India.', 'You deposit money every year, and it earns interest set by the government.', 'It has a long lock-in of fifteen years, so it builds discipline.', 'It also comes with tax benefits under current rules.', 'Check the latest rate and rules before you start. Follow for more!'],
+    tips: ['Interest rates change every quarter; avoid stating a number.', 'Mention checking current tax rules.'] }),
+  T({ slug: 'save-money-on-a-small-salary', title: 'Save money on a small salary', topic: 'How to save money on a small salary', category: 'money', format: 'top5',
+    hook: 'Five habits that work even on a small income.',
+    why: 'Practical, relatable and very shareable with students and first-jobbers.',
+    lines: ['Five ways to save money, even on a small salary.', 'Number five: save first, on payday, before you spend.', 'Number four: track every expense for one month.', 'Number three: cut one subscription you don\'t use.', 'Number two: plan meals and cook more at home.', 'And number one: keep savings in a separate account. Follow!'],
+    tips: ['Use the money and check props.'] }),
+
+  T({ slug: 'what-is-aadhaar', title: 'What is Aadhaar?', topic: 'What is Aadhaar and how it works', category: 'india',
+    hook: 'One 12-digit number, many uses.',
+    why: 'A basic civic explainer with steady search demand, perfect for a calm Chalkboard video.',
+    lines: ['What exactly is your Aadhaar number?', 'Aadhaar is a 12-digit identity number issued by UIDAI.', 'It is linked to your basic details and biometrics, like fingerprints.', 'It helps you prove who you are for things like bank accounts and government services.', 'Keep it safe and share it only where it is really needed.', 'Now you know. Follow for more India explained!'],
+    tips: ['Add a privacy tip: use a masked Aadhaar where possible.'] }),
+  T({ slug: 'what-is-fastag', title: 'What is FASTag?', topic: 'How FASTag works at toll plazas', category: 'india',
+    hook: 'How cars pay tolls without stopping.',
+    why: 'Every driver in India uses FASTag; few know the simple tech behind it.',
+    lines: ['How do cars pay toll without stopping?', 'FASTag is a small sticker on your windscreen with a radio chip inside.', 'A reader at the toll plaza detects the tag as you drive in.', 'The toll is deducted from your linked wallet or bank account.', 'The barrier opens, and you\'re on your way.', 'Keep your FASTag balance topped up! Follow for more.'],
+    look: 'Neon Night with the card and phone props.', tips: ['The chip uses RFID, a kind of radio identification.'] }),
+  T({ slug: 'indian-constitution-basics', title: 'Indian Constitution basics', topic: 'The Indian Constitution explained simply', category: 'india',
+    hook: 'The rulebook of the country.',
+    why: 'A must-have civics explainer for students, with a big jump in interest around Republic Day.',
+    lines: ['What makes India\'s Constitution so important?', 'It is the supreme rulebook for how the country is run.', 'It was adopted on 26 November 1949.', 'It came into force on 26 January 1950, which we celebrate as Republic Day.', 'It lists our rights, our duties and how the government works.', 'Know your rights. Follow for more India explained!'],
+    look: 'Chalkboard with the book prop.', tips: ['Post it the week before Republic Day.'] }),
+  T({ slug: 'who-built-the-taj-mahal', title: 'Who built the Taj Mahal?', topic: 'The story of the Taj Mahal', category: 'india', format: 'story',
+    hook: 'A monument built for love.',
+    why: 'A famous story with huge search interest from students and travellers.',
+    lines: ['Why was the Taj Mahal built?', 'The Mughal emperor Shah Jahan built it in memory of his wife, Mumtaz Mahal.', 'Work began in the 1630s in Agra, beside the Yamuna river.', 'Thousands of craftspeople worked on it for many years.', 'Today it is a UNESCO World Heritage Site visited by millions.', 'Have you been there? Comment below!'],
+    look: 'Paper Doodle with the heart and house props.', tips: ['Keep dates approximate unless you check them.'] }),
+  T({ slug: 'the-story-of-zero', title: 'The story of zero', topic: 'How India gave the world zero', category: 'india',
+    hook: 'The number that changed maths.',
+    why: 'A proud, surprising history-of-maths story that students love to share.',
+    lines: ['Can you imagine maths without zero?', 'Ancient Indian mathematicians treated zero as a number of its own.', 'In the 7th century, Brahmagupta wrote rules for adding and subtracting with zero.', 'This idea travelled to other parts of the world over centuries.', 'Today every computer runs on zeros and ones.', 'Zero changed everything. Follow for more!'],
+    look: 'Chalkboard with the book and brain props.', tips: ['Use a quiz: "Who wrote early rules for zero?"'] }),
+  T({ slug: 'what-is-digilocker', title: 'What is DigiLocker?', topic: 'What is DigiLocker', category: 'india',
+    hook: 'Your documents, on your phone.',
+    why: 'A practical government-app explainer that many people need.',
+    lines: ['Tired of carrying paper documents everywhere?', 'DigiLocker is a government app that stores digital copies of important documents.', 'Things like your driving licence or marksheets can be issued to it directly.', 'Documents issued through DigiLocker are accepted in many places like originals.', 'Sign in carefully and keep your phone secure.', 'Try it once and thank me later. Follow for more!'],
+    look: 'Neon Night with the phone and lock props.', tips: ['Show the lock prop for security tips.'] }),
+
+  T({ slug: 'why-we-get-goosebumps', title: 'Why do we get goosebumps?', topic: 'Why do we get goosebumps', category: 'science',
+    hook: 'A leftover from our furry ancestors.',
+    why: 'Everyone has felt it, and the answer is surprising: a great hook for Shorts.',
+    lines: ['Why does your skin get bumpy when you\'re cold or scared?', 'Tiny muscles at the base of each hair pull it upright.', 'In furry animals, that fluffs up fur to trap warm air.', 'It also makes animals look bigger when they\'re scared.', 'We lost most of our fur, but kept the reflex.', 'Now you know. Follow for more body facts!'],
+    tips: ['Use a surprised face on the hook.', 'Add a quiz scene to boost comments.'] }),
+  T({ slug: 'why-we-yawn', title: 'Why do we yawn?', topic: 'Why do we yawn', category: 'science',
+    hook: 'And why is it contagious?',
+    why: 'A curiosity topic with an open question that invites comments.',
+    lines: ['Did you just yawn reading this?', 'We yawn when we\'re tired or bored, but scientists still debate why.', 'One idea is that yawning helps cool the brain.', 'Yawns are also contagious, especially between people who know each other.', 'Even dogs sometimes yawn when their owners do.', 'Did you yawn? Be honest in the comments!'],
+    look: 'Paper Doodle with the brain prop.', tips: ['Present theories as theories.'] }),
+  T({ slug: 'how-airplanes-fly', title: 'How do airplanes fly?', topic: 'How airplanes fly', category: 'science',
+    hook: 'Four forces in a tug of war.',
+    why: 'A classic STEM explainer with strong search demand year-round.',
+    lines: ['How does a heavy plane stay in the sky?', 'Four forces act on it: lift, weight, thrust and drag.', 'Engines push the plane forward. That\'s thrust.', 'The wings are shaped and angled to push air down, which pushes the plane up. That\'s lift.', 'When lift beats weight and thrust beats drag, the plane climbs.', 'Next flight, you\'ll know! Follow for more science.'],
+    look: 'Chalkboard with the rocket prop for engines.', tips: ['Use the point pose for each force.'] }),
+  T({ slug: 'why-is-the-ocean-salty', title: 'Why is the ocean salty?', topic: 'Why is the ocean salty', category: 'science',
+    hook: 'Rivers have been carrying salt for millions of years.',
+    why: 'A simple question with a satisfying answer that works for all ages.',
+    lines: ['Why is the sea salty but river water isn\'t?', 'Rain slowly breaks down rocks on land, releasing tiny bits of minerals and salts.', 'Rivers carry those salts into the ocean.', 'The sun evaporates seawater, but the salt stays behind.', 'Over millions of years, the salt built up.', 'Now you know! Follow for more science.'],
+    tips: ['Use the globe prop.'] }),
+  T({ slug: 'how-earthquakes-happen', title: 'How earthquakes happen', topic: 'How earthquakes happen', category: 'science',
+    hook: 'The ground is made of moving puzzle pieces.',
+    why: 'Searched heavily whenever an earthquake is in the news; useful and calm.',
+    lines: ['Why does the ground suddenly shake?', 'Earth\'s outer layer is broken into huge pieces called tectonic plates.', 'These plates move very slowly, a few centimetres a year.', 'Sometimes they get stuck, and pressure builds up.', 'When they suddenly slip, energy shakes the ground: an earthquake.', 'Learn your safety drill: drop, cover and hold on. Follow!'],
+    look: 'Chalkboard with the shake camera on the slip scene.', tips: ['End with a safety tip.'] }),
+  T({ slug: 'why-leaves-change-colour', title: 'Why leaves change colour', topic: 'Why leaves change colour in autumn', category: 'science',
+    hook: 'The colours were hiding all along.',
+    why: 'A beautiful, visual science topic with a twist.',
+    lines: ['Where do autumn colours come from?', 'Leaves are green because of chlorophyll, which helps make food from sunlight.', 'In autumn, trees stop making chlorophyll.', 'As the green fades, yellow and orange colours that were there all along show up.', 'Some trees also make new red colours.', 'Nature is amazing. Follow for more!'],
+    look: 'Paper Doodle with the star prop.', tips: ['Post it in October or November.'] }),
+  T({ slug: 'how-the-heart-works', title: 'How the heart works', topic: 'How the human heart works', category: 'science',
+    hook: 'A pump that never takes a day off.',
+    why: 'A core biology topic for students, easy to show with a heart prop.',
+    lines: ['What does your heart actually do all day?', 'Your heart is a muscle that pumps blood around your body.', 'It has four chambers: two on top and two at the bottom.', 'The right side sends blood to the lungs to pick up oxygen.', 'The left side pumps that oxygen-rich blood to the whole body.', 'Thank your heart today! Follow for more body facts.'],
+    look: 'Chalkboard with the heart prop.', tips: ['Add a quiz: "How many chambers does the heart have?"'] }),
+  T({ slug: 'photosynthesis-explained', title: 'Photosynthesis explained', topic: 'Photosynthesis explained simply', category: 'science',
+    hook: 'How plants make food from sunlight.',
+    why: 'One of the most searched school science topics.',
+    lines: ['How do plants eat without a mouth?', 'Plants make their own food using sunlight. That\'s photosynthesis.', 'They take in water through their roots and carbon dioxide from the air.', 'Using sunlight, they turn these into sugar for energy.', 'And they release oxygen, the air we breathe.', 'Thank a plant today! Follow for more science.'],
+    look: 'Chalkboard with the star prop for sunlight.', tips: ['Great with a quiz scene for revision.'] }),
+
+  T({ slug: 'how-gps-works', title: 'How GPS works', topic: 'How GPS works', category: 'tech',
+    hook: 'Your phone listens to satellites.',
+    why: 'Everyone uses maps daily; the satellite-timing idea is a satisfying reveal.',
+    lines: ['How does your phone know exactly where you are?', 'Dozens of GPS satellites orbit Earth, constantly sending signals with the time.', 'Your phone receives signals from several satellites at once.', 'From how long each signal took, it works out the distance to each satellite.', 'With at least four, it can pinpoint your position.', 'Mind blown? Follow for more tech!'],
+    look: 'Neon Night with the globe and phone props.', tips: ['India also has its own navigation system, NavIC.'] }),
+  T({ slug: 'what-is-cloud-computing', title: 'What is cloud computing?', topic: 'What is cloud computing', category: 'tech',
+    hook: 'The cloud is just someone else\'s computer.',
+    why: 'A common interview and exam topic explained in plain words.',
+    lines: ['Where do your photos go when you upload them to the cloud?', 'The cloud is a network of powerful computers in data centres.', 'Instead of storing everything on your phone, you use their storage and power.', 'You can reach your files from any device, anywhere.', 'Companies use it to run apps without buying their own servers.', 'Now you get the cloud. Follow for more tech!'],
+    look: 'Neon Night with the laptop and globe props.', tips: ['Use the "someone else\'s computer" line as the big text.'] }),
+  T({ slug: 'how-qr-codes-work', title: 'How QR codes work', topic: 'How QR codes work', category: 'tech',
+    hook: 'Black and white squares that hold information.',
+    why: 'QR codes are everywhere in India thanks to UPI; a perfect quick explainer.',
+    lines: ['What\'s hidden inside a QR code?', 'A QR code stores information as a pattern of black and white squares.', 'The three big squares in the corners help your camera line it up.', 'Your phone reads the pattern and turns it back into text or a link.', 'It even works if part of the code is damaged.', 'Only scan codes you trust! Follow for more.'],
+    tips: ['Add a scam warning about fake QR codes.'] }),
+  T({ slug: 'how-wifi-works', title: 'How Wi-Fi works', topic: 'How Wi-Fi works', category: 'tech',
+    hook: 'Invisible radio waves carry your videos.',
+    why: 'A fundamental tech explainer that students and parents search.',
+    lines: ['How does the internet get to your phone without a wire?', 'Your Wi-Fi router turns data into radio waves.', 'Your phone has a tiny antenna that picks them up.', 'It sends data back the same way, so it\'s a two-way conversation.', 'Walls and distance weaken the signal, which is why some rooms are slow.', 'Move closer to the router! Follow for more tech.'],
+    tips: ['Use the laptop and phone props.'] }),
+
+  T({ slug: 'how-to-remember-what-you-study', title: 'How to remember what you study', topic: 'How to remember what you study', category: 'life', format: 'top5',
+    hook: 'Five study tricks backed by memory research.',
+    why: 'Students search study techniques constantly, especially before exams.',
+    lines: ['Five ways to actually remember what you study.', 'Number five: study in short sessions, not one long marathon.', 'Number four: explain it out loud, like you\'re teaching a friend.', 'Number three: test yourself instead of just re-reading.', 'Number two: review again after a day, then after a week.', 'And number one: sleep well, because sleep locks in memories. Follow!'],
+    look: 'Chalkboard with the brain and book props.', tips: ['Mention "active recall" and "spaced repetition" as bonus terms.'] }),
+  T({ slug: 'public-speaking-tips', title: 'Public speaking tips', topic: 'Public speaking tips for beginners', category: 'life', format: 'top5',
+    hook: 'Five tips to stop shaking on stage.',
+    why: 'A universal fear, and quick tips perform well with students and professionals.',
+    lines: ['Five tips for speaking in front of people.', 'Number five: practise out loud, not just in your head.', 'Number four: know your first line by heart.', 'Number three: slow down. Nerves make us rush.', 'Number two: look at a few friendly faces.', 'And number one: nerves are normal. Breathe and begin. Follow!'],
+    tips: ['Use the present and talk poses.'] }),
+  T({ slug: 'how-to-wake-up-early', title: 'How to wake up early', topic: 'How to wake up early every day', category: 'life', format: 'story',
+    hook: 'Rahul hit snooze every day. Then he changed one thing.',
+    why: 'A popular self-improvement goal told as a relatable mini story.',
+    lines: ['Rahul wanted to wake up early, but he hit snooze every day.', 'Then he realised the problem started the night before.', 'He put his phone away thirty minutes before bed.', 'He kept the alarm across the room, so he had to get up.', 'And he moved his wake-up time earlier, little by little.', 'A week later, mornings felt easy. Try it and follow for more!'],
+    look: 'Paper Doodle; give Rahul a cap.', tips: ['Use the sit and celebrate poses.'] }),
+
+  T({ slug: 'how-the-internet-started', title: 'How the internet started', topic: 'How the internet started', category: 'history',
+    hook: 'The first message crashed after two letters.',
+    why: 'A fun history-of-tech story with a memorable twist.',
+    lines: ['How did the internet begin?', 'In 1969, a US research network called ARPANET connected a few computers.', 'The first message was meant to be "LOGIN".', 'The system crashed after just two letters: "LO".', 'Over the years, networks joined together into the internet we use today.', 'From two letters to billions of users. Follow for more!'],
+    look: 'Chalkboard with the laptop and globe props.', tips: ['Use the surprised face on the crash scene.'] }),
+
+  T({ slug: 'world-capitals-quiz', title: 'World capitals quiz', topic: 'World capitals quiz', category: 'quiz', format: 'quiz',
+    hook: 'Most people get number two wrong.',
+    why: 'Capital-city quizzes are a classic comment magnet: people love to prove they know.',
+    lines: ['Think you know world capitals? Let\'s see!', 'Question one: what is the capital of Australia?', 'Canberra, not Sydney! Question two: what is the capital of Canada?', 'Ottawa! Last one: what is the capital of Japan?', 'Tokyo! How many did you get? Comment your score!'],
+    look: 'Neon Night with a 5 second countdown.',
+    quizzes: [{ i: 1, question: 'Capital of Australia?', options: ['Sydney', 'Melbourne', 'Canberra', 'Perth'], answer: 2 }, { i: 2, question: 'Capital of Canada?', options: ['Toronto', 'Ottawa', 'Vancouver', 'Montreal'], answer: 1 }, { i: 3, question: 'Capital of Japan?', options: ['Kyoto', 'Osaka', 'Tokyo', 'Hiroshima'], answer: 2 }],
+    tips: ['Answers: Canberra, Ottawa, Tokyo.'] }),
+  T({ slug: 'human-body-quiz', title: 'Human body quiz', topic: 'Human body quiz', category: 'quiz', format: 'quiz',
+    hook: 'How well do you know your own body?',
+    why: 'Body facts quizzes work for students and families alike.',
+    lines: ['How well do you know your own body?', 'Question one: what is the largest organ of the human body?', 'Your skin! Question two: how many bones does an adult have?', 'Two hundred and six! Last one: how many chambers does the heart have?', 'Four! Comment your score below!'],
+    look: 'Chalkboard with a 5 second countdown.',
+    quizzes: [{ i: 1, question: 'Largest organ?', options: ['Liver', 'Brain', 'Skin', 'Lungs'], answer: 2 }, { i: 2, question: 'Bones in an adult?', options: ['106', '206', '306', '186'], answer: 1 }, { i: 3, question: 'Chambers in the heart?', options: ['Two', 'Three', 'Four', 'Six'], answer: 2 }],
+    tips: ['Answers: skin, 206, four.'] }),
+  T({ slug: 'india-gk-quiz', title: 'India GK quiz', topic: 'India general knowledge quiz', category: 'quiz', format: 'quiz',
+    hook: 'Three national symbols. Can you name them?',
+    why: 'GK quizzes about India are shared widely in school and family groups.',
+    lines: ['India GK quiz! Can you get all three?', 'Question one: what is India\'s national animal?', 'The tiger! Question two: what is India\'s national bird?', 'The peacock! Last one: what is India\'s national flower?', 'The lotus! Comment your score below!'],
+    look: 'Paper Doodle with a 5 second countdown.',
+    quizzes: [{ i: 1, question: 'National animal?', options: ['Lion', 'Elephant', 'Tiger', 'Leopard'], answer: 2 }, { i: 2, question: 'National bird?', options: ['Parrot', 'Peacock', 'Eagle', 'Sparrow'], answer: 1 }, { i: 3, question: 'National flower?', options: ['Rose', 'Lotus', 'Jasmine', 'Sunflower'], answer: 1 }],
+    tips: ['Answers: tiger, peacock, lotus.'] }),
 ];
 
 // ---------------------------------------------------------------- guides
@@ -522,5 +795,61 @@ export const GUIDES = [
 <p>एक बार में पाँच वीडियो बनाकर रोज़ एक पोस्ट करें। कमेंट में सवाल पूछें, जैसे "आपका जवाब क्या है?", ताकि लोग जुड़ें।</p>
 <h2>ध्यान रखें</h2>
 <ul><li>हर तथ्य जांचें, खासकर पैसे और सेहत से जुड़ी बातें।</li><li>स्क्रीन पर कम शब्द रखें।</li><li>हर वीडियो में एक ही बात समझाएं।</li></ul>`,
+  },
+  {
+    slug: 'how-to-write-a-hook-for-shorts', published: '2026-12-11', cta: '/app.html',
+    title: 'How to Write a Hook for YouTube Shorts (12 Formulas) | StickReel',
+    description: 'The first second decides if people keep watching. 12 hook formulas for Shorts and Reels, with examples, and how to show the hook on screen.',
+    h1: 'How to write a hook for Shorts and Reels',
+    html: `
+<p>People decide in about a second whether to keep watching. A hook is the first line and the first frame that make them stay. Here's how to write one.</p>
+<h2>What makes a hook work</h2>
+<ul><li><strong>Curiosity:</strong> it opens a question the viewer wants answered.</li><li><strong>Relevance:</strong> it's clearly about something the viewer cares about.</li><li><strong>Speed:</strong> it lands in under 12 words.</li></ul>
+<h2>12 hook formulas</h2>
+<ol>
+<li>"Why does [everyday thing] happen?"</li><li>"[Common belief]? Not exactly."</li><li>"[Number] [things] that [result]."</li><li>"What actually happens when you [action]?"</li><li>"Stop doing [common habit]."</li><li>"The [topic] mistake almost everyone makes."</li><li>"You've been [doing X] wrong."</li><li>"Can you answer this in 5 seconds?"</li><li>"[Person] had [problem]. Here's what fixed it."</li><li>"This is why [surprising fact]."</li><li>"[A] or [B]? Most people pick wrong."</li><li>"In [time], you'll understand [topic]."</li>
+</ol>
+<h2>Show it, don't just say it</h2>
+<p>Many people scroll with sound off, so the hook must be on screen from the very first frame. In StickReel, the first scene's big text appears on frame one, and the stick figure reacts with a big expression.</p>
+<h2>Test your hooks</h2>
+<p>Make two versions of the same video with different hooks and post them on different days. Keep the hook formula that holds viewers longer. With StickReel, changing the hook is just editing the first line.</p>
+<p>Need topics? Browse the <a href="/templates/">template library</a>.</p>`,
+  },
+  {
+    slug: 'start-a-faceless-finance-channel-india', published: '2026-12-11', cta: '/finance-explainer-video-maker/',
+    title: 'How to Start a Faceless Finance Channel in India (2026 Guide) | StickReel',
+    description: 'A step-by-step plan for a faceless money channel in India: niche, 30 starter topics, Hindi vs English, posting schedule and staying responsible.',
+    h1: 'How to start a faceless finance channel in India',
+    html: `
+<p>Money questions never run out: SIPs, credit scores, taxes, saving on a small salary. A faceless channel lets you answer them without being on camera. Here's a practical plan.</p>
+<h2>1. Pick your audience</h2>
+<p>"Personal finance" is too broad. Choose one: students, first-job earners, small business owners or families. Speaking to one group makes every video sharper.</p>
+<h2>2. Hindi, English or both?</h2>
+<p>Hindi finance content reaches a huge audience with less competition. English reaches urban viewers and NRIs. StickReel supports both, with named voices (Meera or Arjun for Hindi, Maya or Ethan for English).</p>
+<h2>3. 30 starter topics</h2>
+<p>Use the <a href="/templates/#money">money templates</a>: compound interest, SIP, mutual funds, FD vs SIP, PPF, credit cards, credit score basics, the 50/30/20 rule, emergency funds, inflation, good vs bad debt and saving on a small salary. Turn each into an explainer, then a myth vs fact and a quiz.</p>
+<h2>4. A simple weekly schedule</h2>
+<ul><li>Monday: explainer</li><li>Wednesday: A vs B decision</li><li>Friday: myth vs fact</li><li>Sunday: quiz</li></ul>
+<h2>5. Stay responsible</h2>
+<ul><li>Don't promise returns.</li><li>Add "investments carry risk" where relevant.</li><li>Check rates and rules before posting; they change.</li><li>Keep it educational, not personal advice.</li></ul>
+<h2>6. Make your first video</h2>
+<p>Open the <a href="/finance-explainer-video-maker/">finance explainer maker</a>, type a topic, pick your voice and export. Keep your stickman's colour and accessory the same in every video so people recognise you.</p>`,
+  },
+  {
+    slug: 'best-ai-voices-for-hindi-videos', published: '2026-12-11', cta: '/app.html?lang=hi',
+    title: 'Best AI Voices for Hindi Videos (Free) | StickReel',
+    description: 'How to choose an AI voice for Hindi explainers, Shorts and Reels: warm vs energetic, male vs female, and tips for natural Hindi narration.',
+    h1: 'Choosing an AI voice for Hindi videos',
+    html: `
+<p>The voice is half of a faceless video. A good Hindi voice sounds conversational, pronounces English words the way Indians actually say them, and keeps the same energy from start to finish.</p>
+<h2>Match the voice to the format</h2>
+<ul><li><strong>Calm explainers</strong> (money, science): a warm, clear voice like Meera or Ananya.</li><li><strong>High-energy Shorts</strong> (facts, top 5): an upbeat voice like Arjun or Aditya.</li><li><strong>Teaching and revision:</strong> a steady, teacher-like voice like Rohan.</li><li><strong>News-style updates:</strong> an anchor-like voice like Vikram.</li></ul>
+<h2>Write for the ear</h2>
+<ul><li>Use short sentences. Long ones sound robotic.</li><li>Write the way people speak. Hinglish words like "app", "UPI" or "bank" are fine.</li><li>Put the most important word at the end of the sentence.</li></ul>
+<h2>Keep the voice consistent</h2>
+<p>StickReel records the whole script in one take, so the tone doesn't jump between scenes. Use the same voice in every video so it becomes your channel's voice.</p>
+<h2>Or use your own</h2>
+<p>If you have a voice you like from ElevenLabs or your own recording, upload it. StickReel transcribes it and times the animation and captions to your words.</p>
+<p><a href="/app.html?lang=hi">Try the Hindi voices in the studio</a>. Choose हिन्दी, pick a voice and press "Hear it".</p>`,
   },
 ];

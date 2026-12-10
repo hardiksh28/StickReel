@@ -27,7 +27,7 @@ function copyFonts() {
   pick('atkinson-hyperlegible', (f) => /atkinson-hyperlegible-latin-(400|700)-normal\.woff2$/.test(f));
 }
 
-function page({ path, title, description, body, lang = 'en', jsonld = [], alternates = [] }) {
+function page({ path, title, description, body, lang = 'en', jsonld = [], alternates = [], image = '/og.png' }) {
   const url = `${SITE}${path}`;
   return `<!doctype html>
 <html lang="${lang}">
@@ -42,7 +42,9 @@ ${alternates.map((a) => `<link rel="alternate" hreflang="${a.lang}" href="${SITE
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:url" content="${url}">
-<meta property="og:image" content="${SITE}/og.png">
+<meta property="og:image" content="${SITE}${image}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/fonts/kalam-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -121,7 +123,7 @@ function templatePage(t) {
   const related = TEMPLATES.filter((x) => x.category === t.category && x.slug !== t.slug).slice(0, 4);
   const cat = CATEGORIES[t.category];
   const body = `
-<nav class="crumbs" aria-label="Breadcrumb"><a href="/templates/">Templates</a> › <a href="/templates/#${t.category}">${esc(cat)}</a></nav>
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/templates/">Templates</a> › <a href="/templates/${t.category}/">${esc(cat)}</a></nav>
 <section class="hero">
   <h1 class="hand">${esc(t.title)}: stickman explainer video</h1>
   <p class="lead">${esc(t.why)}</p>
@@ -141,9 +143,10 @@ ${related.length ? `<section class="cards"><h2 class="hand">More ${esc(cat.toLow
 <section class="final"><h2 class="hand">Ready? It takes about a minute.</h2><a class="btn primary big" href="${exact(t)}">Make "${esc(t.title)}"</a></section>`;
   const jsonld = [
     { '@context': 'https://schema.org', '@type': 'CreativeWork', name: `${t.title} stickman video template`, description: t.why, inLanguage: t.lang || 'en', isAccessibleForFree: true },
-    crumbs([['Templates', '/templates/'], [cat, `/templates/#${t.category}`], [t.title, `/templates/${t.slug}/`]]),
+    crumbs([['Templates', '/templates/'], [cat, `/templates/${t.category}/`], [t.title, `/templates/${t.slug}/`]]),
   ];
-  return page({ path: `/templates/${t.slug}/`, title: `${t.title}: free stickman explainer video template | StickReel`, description: `${t.why} Example script, tips and a one-click button to make it free.`.slice(0, 158), body, lang: t.lang || 'en', jsonld });
+  const ogFile = `/og/templates/${t.slug}.jpg`;
+  return page({ image: existsSync(join(PUB, ogFile)) ? ogFile : '/og.png', path: `/templates/${t.slug}/`, title: `${t.title}: free stickman explainer video template | StickReel`, description: `${t.why} Example script, tips and a one-click button to make it free.`.slice(0, 158), body, lang: t.lang || 'en', jsonld });
 }
 
 function templatesHub() {
@@ -152,9 +155,30 @@ function templatesHub() {
 <p class="lead">${TEMPLATES.length} ready-to-make explainer, quiz, story and comparison videos. Pick one, click once, and StickReel writes, voices and animates it.</p></section>
 ${Object.entries(CATEGORIES).map(([key, name]) => {
     const items = TEMPLATES.filter((t) => t.category === key);
-    return items.length ? `<section class="cards" id="${key}"><h2 class="hand">${esc(name)}</h2><ul>${items.map((t) => `<li><a href="/templates/${t.slug}/"><strong>${esc(t.title)}</strong><span>${esc(t.hook)}</span></a></li>`).join('')}</ul></section>` : '';
+    return items.length ? `<section class="cards" id="${key}"><h2 class="hand"><a class="h-link" href="/templates/${key}/">${esc(name)}</a></h2><ul>${items.map((t) => `<li><a href="/templates/${t.slug}/"><strong>${esc(t.title)}</strong><span>${esc(t.hook)}</span></a></li>`).join('')}</ul></section>` : '';
   }).join('')}`;
   return page({ path: '/templates/', title: `${TEMPLATES.length} free stickman video templates for Shorts and Reels | StickReel`, description: 'Free stickman explainer video templates: money, science, tech, history, India and life skills. One click to make each video with AI script, voice and captions.', body, jsonld: [crumbs([['StickReel', '/'], ['Templates', '/templates/']]), { '@context': 'https://schema.org', '@type': 'CollectionPage', name: 'Stickman video templates', hasPart: TEMPLATES.map((t) => ({ '@type': 'CreativeWork', name: t.title, url: `${SITE}/templates/${t.slug}/` })) }] });
+}
+
+const CATEGORY_INTRO = {
+  money: 'Animated money explainers for Shorts and Reels: saving, investing, credit and budgeting, in English or Hindi.',
+  india: 'India explained in under a minute: UPI, GST, Aadhaar, FASTag, the Constitution, Chandrayaan and more.',
+  science: 'Short science explainers with stick figures: the sky, the body, earthquakes, plants and space.',
+  tech: 'How everyday technology works: the internet, Wi-Fi, GPS, QR codes, AI and passwords.',
+  life: 'Study, sleep, habits and confidence: practical life-skill videos people save and share.',
+  history: 'History told as short stories: the Titanic, the pyramids, the printing press and the birth of the internet.',
+  quiz: 'Ready-made quiz videos with answer cards and a countdown. Viewers comment their score.',
+};
+function categoryPage(key) {
+  const name = CATEGORIES[key];
+  const items = TEMPLATES.filter((t) => t.category === key);
+  const body = `
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/templates/">Templates</a></nav>
+<section class="hero"><h1 class="hand">${esc(name)} video templates</h1><p class="lead">${esc(CATEGORY_INTRO[key])} ${items.length} templates, each one click to make.</p></section>
+<section class="cards"><ul>${items.map((t) => `<li><a href="/templates/${t.slug}/"><strong>${esc(t.title)}</strong><span>${esc(t.hook)}</span></a></li>`).join('')}</ul></section>
+<section class="final"><h2 class="hand">Have your own ${esc(name.toLowerCase())} topic?</h2><a class="btn primary big" href="/app.html">Open the studio</a></section>`;
+  return page({ path: `/templates/${key}/`, title: `${name} stickman video templates (${items.length} free) | StickReel`, description: `${CATEGORY_INTRO[key]} Free templates with example scripts.`.slice(0, 158), body,
+    jsonld: [crumbs([['Templates', '/templates/'], [name, `/templates/${key}/`]]), { '@context': 'https://schema.org', '@type': 'CollectionPage', name: `${name} video templates`, hasPart: items.map((t) => ({ '@type': 'CreativeWork', name: t.title, url: `${SITE}/templates/${t.slug}/` })) }] });
 }
 
 // ---------------------------------------------------------------- guides
@@ -184,6 +208,7 @@ function sitemap() {
   const urls = [
     ['/', '1.0', 'weekly'], ['/pricing.html', '0.6', 'monthly'],
     ['/templates/', '0.8', 'weekly'], ['/guides/', '0.7', 'weekly'],
+    ...Object.keys(CATEGORIES).map((c) => [`/templates/${c}/`, '0.7', 'weekly']),
     ...KEYWORD_PAGES.map((k) => [`/${k.slug}/`, '0.8', 'monthly']),
     ...TEMPLATES.map((t) => [`/templates/${t.slug}/`, '0.6', 'monthly']),
     ...GUIDES.map((g) => [`/guides/${g.slug}/`, '0.7', 'monthly']),
@@ -199,6 +224,7 @@ KEYWORD_PAGES.forEach((k) => writePage(`/${k.slug}/`, keywordPage(k)));
 TEMPLATES.forEach((t) => writePage(`/templates/${t.slug}/`, templatePage(t)));
 GUIDES.forEach((g) => writePage(`/guides/${g.slug}/`, guidePage(g)));
 writePage('/templates/', templatesHub());
+Object.keys(CATEGORIES).forEach((c) => writePage(`/templates/${c}/`, categoryPage(c)));
 writePage('/guides/', guidesHub());
 writeFileSync(join(PUB, 'sitemap.xml'), sitemap());
 writeFileSync(join(PUB, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /watch.html\nSitemap: ${SITE}/sitemap.xml\n`);

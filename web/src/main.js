@@ -7,7 +7,7 @@ import {
   normalizeProject, normalizeScene, POSES, EXPRESSIONS, PROPS, CAMERAS, SFX, LENGTHS, ACCESSORIES, FORMATS, uid,
 } from './core/schema.js';
 import { generateScript, regenerateScene } from './core/scriptgen.js';
-import { VOICES, speak, onVoiceProgress, serverHealth, voiceName } from './core/tts.js';
+import { VOICES, speak, onVoiceProgress, serverHealth, voiceName, loadVoiceModel } from './core/tts.js';
 import { buildTimeline, estimateTimeline } from './core/timeline.js';
 import { toSRT } from './core/captions.js';
 import { renderFrame, layoutFor, ensureFonts } from './render/scene.js';
@@ -50,8 +50,13 @@ const state = {
 let health = {}; // which optional server features exist (online voice)
 // Grouped, named voices. Hindi puts the online voices (which speak Hindi) first.
 function voiceOptions(current, language = 'en') {
-  const opt = (v) => h('option', { value: v.id, selected: current === v.id, disabled: v.online && health.tts === false },
-    v.online && health.tts === false ? `${v.label} (not set up)` : v.label);
+  const englishOnly = language === 'hi';
+  const opt = (v) => {
+    const offline = v.online && health.tts === false;
+    const wrongLang = englishOnly && v.group === 'device';
+    return h('option', { value: v.id, selected: current === v.id, disabled: offline || wrongLang },
+      offline ? `${v.label} (not set up)` : wrongLang ? `${v.label} (English only)` : v.label);
+  };
   const online = h('optgroup', { label: language === 'hi' ? 'Online voices: speak Hindi and English' : 'Online voices: best quality, also speak Hindi' }, ...VOICES.filter((v) => v.group === 'online').map(opt));
   const device = h('optgroup', { label: 'On-device voices: English, private, free' }, ...VOICES.filter((v) => v.group === 'device').map(opt));
   const none = VOICES.filter((v) => v.group === 'none').map(opt);
@@ -368,8 +373,18 @@ function sel(label, value, options, onchange, fmt = titleCase) {
     h('select', { onchange: (e) => onchange(e.target.value) }, ...options.map((o) => h('option', { value: o, selected: o === value }, fmt(o)))));
 }
 
+let voicePrefetched = false;
+/** Start downloading the on-device voice while the user edits, so Play/Export don't wait. Skips data-saver users. */
+function prefetchDeviceVoice(voice) {
+  if (voicePrefetched || !VOICES.find((v) => v.id === voice && v.group === 'device')) return;
+  if (navigator.connection?.saveData) return;
+  voicePrefetched = true;
+  setTimeout(() => loadVoiceModel().catch(() => { voicePrefetched = false; }), 1500);
+}
+
 function scriptView() {
   const p = state.project;
+  prefetchDeviceVoice(p.voice);
   const vo = !!p.voiceover;
   const est = estimateTimeline(p).duration;
   const reRender = () => { touch(); render(); };

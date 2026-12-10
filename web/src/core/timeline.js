@@ -1,5 +1,5 @@
 // Turns a project + voice clips into an absolute timeline the renderer and mixer share.
-import { speak, wordTimings, speakScriptOnline, cacheClip } from './tts.js';
+import { speak, wordTimings, speakScriptOnline, cacheClip, voiceFor, expectedSeconds } from './tts.js';
 import { getAudio } from '../store/db.js';
 
 const LEAD_IN = 0.25;   // silence before first line
@@ -37,6 +37,9 @@ function voiceoverSegments(project, duration) {
 }
 
 export async function buildTimeline(project, { onProgress } = {}) {
+  // Hindi (or any Devanagari) can't be spoken by the English on-device voices: use an online voice instead.
+  const fixedVoice = voiceFor(project.voice, project.language, project.scenes.map((x) => x.narration).join(' '));
+  if (fixedVoice !== project.voice) project = { ...project, voice: fixedVoice };
   if (project.voiceover) {
     onProgress?.(0.2, 'Loading your voiceover');
     const blob = await getAudio(project.voiceover.id);
@@ -56,7 +59,15 @@ export async function buildTimeline(project, { onProgress } = {}) {
   const worker = async () => {
     while (next < n) {
       const i = next++;
-      try { clips[i] = await speak(project.scenes[i].narration, project.voice, project.voiceSpeed || 1, project.language, project.format); }
+      try {
+        const text = project.scenes[i].narration;
+        clips[i] = await speak(text, project.voice, project.voiceSpeed || 1, project.language, project.format);
+        if (clips[i] && project.voice.startsWith('gm_') && clips[i].samples.length / clips[i].sampleRate < expectedSeconds(text, project.language) * 0.45) {
+          // retry once with a tiny change so it isn't served from cache
+          const again = await speak(`${text} `, project.voice, project.voiceSpeed || 1, project.language, project.format);
+          if (again && again.samples.length > clips[i].samples.length) clips[i] = again;
+        }
+      }
       catch (e) { failed++; console.warn('[timeline] voice failed, scene stays silent:', e.message); }
       onProgress?.(++done / n, `Voicing scene ${done} of ${n}`);
     }
@@ -67,8 +78,18 @@ export async function buildTimeline(project, { onProgress } = {}) {
     try {
       const texts = project.scenes.map((x) => x.narration);
       const pieces = await speakScriptOnline(texts, project.voice, project.language, project.format);
-      if (pieces) pieces.forEach((clip, i) => { cacheClip(texts[i], project.voice, project.voiceSpeed || 1, clip); });
-      else console.info('[timeline] one-take split not reliable, voicing scene by scene');
+      if (pieces) {
+        // Completeness check: a piece far shorter than its words need means the voice skipped something.
+        // Keep the good pieces; anything suspicious is re-recorded on its own below.
+        const total = pieces.reduce((a, c) => a + c.samples.length / c.sampleRate, 0);
+        const need = texts.reduce((a, t) => a + expectedSeconds(t, project.language), 0);
+        if (total < need * 0.55) console.info('[timeline] one take looks incomplete, voicing scene by scene');
+        else pieces.forEach((clip, i) => {
+          const dur = clip.samples.length / clip.sampleRate;
+          if (dur >= expectedSeconds(texts[i], project.language) * 0.45) cacheClip(texts[i], project.voice, project.voiceSpeed || 1, clip);
+          else console.info(`[timeline] scene ${i + 1} sounded incomplete, re-recording it`);
+        });
+      } else console.info('[timeline] one-take split not reliable, voicing scene by scene');
     } catch (e) { console.warn('[timeline] one-take voice failed, voicing scene by scene:', e.message); }
   }
   if (project.voice && project.voice !== 'none' && project.voice !== 'upload') await Promise.all([worker(), worker(), worker()]);

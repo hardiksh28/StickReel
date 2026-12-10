@@ -28,6 +28,20 @@ export const VOICES = [
 
 export const voiceName = (id) => VOICES.find((v) => v.id === id)?.name || 'Voice';
 
+/** On-device voices only speak English: they silently skip Devanagari. Pick a voice that can say the text. */
+export function voiceFor(voice, language, text = '') {
+  const v = VOICES.find((x) => x.id === voice);
+  const needsHindi = language === 'hi' || /[\u0900-\u097F]/.test(text);
+  if (needsHindi && v?.group === 'device') return 'gm_Sulafat';
+  return voice;
+}
+
+/** Rough speaking time a line needs, used to catch clips that dropped words. */
+export function expectedSeconds(text, language) {
+  const words = text.split(/\s+/).filter(Boolean).length;
+  return words / (language === 'hi' ? 2.6 : 3.0);
+}
+
 let worker = null;
 let seq = 0;
 const pending = new Map();

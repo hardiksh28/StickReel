@@ -1,0 +1,53 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>OG renderer</title>
+<style>body{margin:0;background:#fff}canvas{display:block}</style></head>
+<body>
+<canvas id="og" width="1200" height="630"></canvas>
+<script type="module">
+// Dev-only tool (served by `vite` dev server): renders a 1200×630 social image for one template.
+// Driven by scripts/render-og.mjs. Not part of the production build.
+import '@fontsource/kalam/700.css';
+import '@fontsource/atkinson-hyperlegible/700.css';
+import { normalizeProject } from '/src/core/schema.js';
+import { estimateTimeline } from '/src/core/timeline.js';
+import { renderFrame, ensureFonts } from '/src/render/scene.js';
+import { directOffline } from '/src/core/voiceover.js';
+
+const d = JSON.parse(decodeURIComponent(location.hash.slice(1)));
+const theme = d.theme || 'chalkboard';
+const p = normalizeProject({ topic: d.topic, title: d.title, theme, aspect: '9:16', watermark: false, progress: false, captions: false,
+  scenes: d.lines.map((l, i) => ({ ...directOffline(l, i, d.lines.length), ...(i === 0 ? { onScreenText: d.title.length <= 24 ? d.title : directOffline(l, 0, 2).onScreenText } : {}) })) });
+await ensureFonts();
+await document.fonts.load('700 40px "Atkinson Hyperlegible"');
+const frame = Object.assign(document.createElement('canvas'), { width: 1080, height: 1920 });
+renderFrame(frame.getContext('2d'), p, estimateTimeline(p), 1.2);
+
+const c = document.getElementById('og').getContext('2d');
+// notebook background
+c.fillStyle = '#f7f9fc'; c.fillRect(0, 0, 1200, 630);
+c.strokeStyle = '#dde6f4'; c.lineWidth = 1;
+for (let x = 0; x < 1200; x += 28) { c.beginPath(); c.moveTo(x + 0.5, 0); c.lineTo(x + 0.5, 630); c.stroke(); }
+for (let y = 0; y < 630; y += 28) { c.beginPath(); c.moveTo(0, y + 0.5); c.lineTo(1200, y + 0.5); c.stroke(); }
+c.fillStyle = 'rgba(229,72,77,0.6)'; c.fillRect(64, 0, 3, 630);
+// phone with the real frame
+c.save(); c.translate(870, 40); c.rotate(0.04);
+c.fillStyle = '#25272c'; c.beginPath(); c.roundRect(14, 14, 292, 520, 30); c.fill();
+c.fillStyle = '#ffe94d'; c.beginPath(); c.roundRect(0, 0, 292, 520, 30); c.fill(); c.strokeStyle = '#25272c'; c.lineWidth = 3; c.stroke();
+c.beginPath(); c.roundRect(10, 10, 272, 500, 24); c.save(); c.clip(); c.drawImage(frame, 10, 10, 272, 484); c.restore();
+c.restore();
+// text
+c.fillStyle = '#1d3fbf'; c.font = '700 40px Kalam'; c.fillText('StickReel', 112, 92);
+const wrap = (text, max, font) => { c.font = font; const out = []; let line = ''; for (const w of text.split(' ')) { const t = line ? `${line} ${w}` : w; if (c.measureText(t).width > max && line) { out.push(line); line = w; } else line = t; } out.push(line); return out; };
+const lines = wrap(d.title, 700, '700 68px Kalam');
+c.save(); c.translate(110, 200); c.rotate(-0.015);
+c.fillStyle = '#25272c'; c.font = '700 68px Kalam';
+lines.slice(0, 3).forEach((l, i) => c.fillText(l, 0, i * 74));
+c.restore();
+const y0 = 200 + Math.min(3, lines.length) * 74 + 10;
+c.fillStyle = '#ffe94d'; c.fillRect(110, y0 - 30, 520, 44);
+c.fillStyle = '#25272c'; c.font = '700 28px "Atkinson Hyperlegible"'; c.fillText(d.kicker || 'Free stickman explainer template', 122, y0);
+c.fillStyle = '#5d6472'; c.font = '700 24px "Atkinson Hyperlegible"';
+wrap(d.hook || '', 700, '700 24px "Atkinson Hyperlegible"').slice(0, 2).forEach((l, i) => c.fillText(l, 112, y0 + 58 + i * 32));
+window.__done = true;
+</script>
+</body></html>
