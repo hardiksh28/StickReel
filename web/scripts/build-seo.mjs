@@ -51,6 +51,8 @@ ${alternates.map((a) => `<link rel="alternate" hreflang="${a.lang}" href="${SITE
 <link rel="stylesheet" href="/seo.css">
 <meta name="theme-color" content="#1d3fbf">
 ${jsonld.map((j) => `<script type="application/ld+json">${JSON.stringify(j)}</script>`).join('\n')}
+<script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+<script defer src="/_vercel/insights/script.js"></script>
 </head>
 <body>
 <a class="skip" href="#content">Skip to content</a>

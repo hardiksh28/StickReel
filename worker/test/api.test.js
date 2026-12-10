@@ -80,7 +80,7 @@ test('/api/tts also understands inlineData responses and reports missing setup',
   } finally { globalThis.fetch = realFetch; }
 });
 
-test('Gemini: retries without thinkingConfig on HTTP 400, then falls back to Flash-Lite', async () => {
+test('Gemini: retries without thinkingConfig on HTTP 400, retries a 503 once, then falls back to Flash-Lite', async () => {
   globalThis.caches = { default: { match: async () => null, put: async () => {} } };
   const realFetch = globalThis.fetch;
   const calls = [];
@@ -96,7 +96,7 @@ test('Gemini: retries without thinkingConfig on HTTP 400, then falls back to Fla
     const data = await res.json();
     assert.equal(res.status, 200);
     assert.equal(data.provider, 'geminilite');
-    assert.deepEqual(calls.map((c) => [c.url.includes('lite'), c.thinking]), [[false, true], [false, false], [true, false]]);
+    assert.deepEqual(calls.map((c) => [c.url.includes('lite'), c.thinking]), [[false, true], [false, false], [false, true], [false, false], [true, false]]);
   } finally { globalThis.fetch = realFetch; }
 });
 
@@ -170,5 +170,21 @@ test('/api/tts: whole script in one take with long pauses; quality model first, 
     assert.equal(d.parts, 3);
     assert.deepEqual(models, ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts']);
     assert.equal(text, 'One.\n<long pause>\nTwo.\n<long pause>\nThree.');
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('/api/tts: used-up free quota returns 429 {quota} and later calls skip the exhausted models', async () => {
+  const realFetch = globalThis.fetch; let calls = 0;
+  globalThis.fetch = async () => { calls++; return new Response('{"error":{"message":"Rate limit exceeded (limit: 10 requests per day on Free Tier). Please retry in 2h3m4s"}}', { status: 429 }); };
+  const env = { GEMINI_API_KEY: 'k', GEMINI_TTS_MODEL: 'q-test', GEMINI_TTS_FALLBACK_MODEL: 'l-test' };
+  try {
+    const res = await call('/api/tts', { text: 'Hello.' }, env, '2.2.2.3');
+    const d = await res.json();
+    assert.equal(res.status, 429);
+    assert.equal(d.quota, true);
+    assert.equal(calls, 2);
+    const again = await call('/api/tts', { text: 'Hello again.' }, env, '2.2.2.4');
+    assert.equal(again.status, 429);
+    assert.equal(calls, 2, 'exhausted models are not called again');
   } finally { globalThis.fetch = realFetch; }
 });

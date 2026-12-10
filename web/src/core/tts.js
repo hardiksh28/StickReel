@@ -90,7 +90,7 @@ async function decodeTTS(data) {
 async function ttsRequest(body) {
   const res = await fetch(`${API}/api/tts`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Online voice failed (HTTP ${res.status})`);
+  if (!res.ok) throw Object.assign(new Error(data.error || `Online voice failed (HTTP ${res.status})`), { quota: !!data.quota || res.status === 429, http: res.status });
   return decodeTTS(data);
 }
 
@@ -108,12 +108,23 @@ async function speakOnline(text, voice, language, format) {
 export async function speakScriptOnline(texts, voice, language, format) {
   if (texts.length < 2) return null;
   const whole = await ttsRequest({ texts, voice: voice.slice(3), language, format });
-  const pieces = splitAtPauses(whole, texts);
+  // Strict cut first; if the pauses are too short to trust, try a looser cut that is only kept
+  // when every piece is a believable length (saves re-recording each scene on a tiny free quota).
+  const pieces = splitAtPauses(whole, texts) || plausible(splitAtPauses(whole, texts, { lenient: true }), texts, language);
   return pieces ? pieces.map(trimSilence) : null;
 }
 
+function plausible(pieces, texts, language) {
+  if (!pieces) return null;
+  const durs = pieces.map((p) => p.samples.length / p.sampleRate);
+  const total = durs.reduce((a, b) => a + b, 0);
+  const need = texts.map((t) => expectedSeconds(t, language));
+  const needSum = need.reduce((a, b) => a + b, 0);
+  return durs.every((d, i) => { const r = d / (total * need[i] / needSum); return r > 0.6 && r < 1.6; }) ? pieces : null;
+}
+
 /** Cut one recording into N parts at the quiet gaps nearest the expected boundaries. */
-export function splitAtPauses({ samples, sampleRate }, texts) {
+export function splitAtPauses({ samples, sampleRate }, texts, { lenient = false } = {}) {
   const n = texts.length;
   const win = Math.round(sampleRate * 0.02);
   let peak = 0;
@@ -134,9 +145,19 @@ export function splitAtPauses({ samples, sampleRate }, texts) {
     const expect = (acc / sum) * total;
     // longest gap within a window around the expected time, after the previous cut
     const cands = gaps.filter((g) => g.mid > lastCut + 0.3 && Math.abs(g.mid - expect) < Math.max(1.2, total * 0.12));
+    if (!cands.length && lenient) {
+      // No clear pause: cut at the quietest 20 ms window within a second of where the break should be.
+      let bestT = expect, bestE = Infinity;
+      for (let t = Math.max(lastCut + 0.3, expect - 1); t < Math.min(total - 0.1, expect + 1); t += 0.01) {
+        const i0 = Math.floor(t * sampleRate); let e = 0;
+        for (let j = i0; j < Math.min(samples.length, i0 + win); j++) e += Math.abs(samples[j]);
+        if (e < bestE) { bestE = e; bestT = t; }
+      }
+      cuts.push(bestT); lastCut = bestT; continue;
+    }
     if (!cands.length) return null;
     const best = cands.reduce((a, b) => (b.len - Math.abs(b.mid - expect) * 0.15 > a.len - Math.abs(a.mid - expect) * 0.15 ? b : a));
-    if (best.len < 0.3) return null; // a short breath, not a scene break: don't trust it
+    if (best.len < (lenient ? 0.12 : 0.3)) { if (!lenient) return null; } // a short breath, not a scene break: don't trust it
     cuts.push(best.mid); lastCut = best.mid;
   }
   const edges = [0, ...cuts, total];

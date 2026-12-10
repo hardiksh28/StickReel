@@ -1,5 +1,7 @@
 // Turns a project + voice clips into an absolute timeline the renderer and mixer share.
-import { speak, wordTimings, speakScriptOnline, cacheClip, voiceFor, expectedSeconds } from './tts.js';
+import { speak, wordTimings, speakScriptOnline, cacheClip, voiceFor, expectedSeconds, VOICES } from './tts.js';
+
+const voiceDesc = (id) => VOICES.find((v) => v.id === id)?.desc || '';
 import { getAudio } from '../store/db.js';
 
 const LEAD_IN = 0.25;   // silence before first line
@@ -55,22 +57,28 @@ export async function buildTimeline(project, { onProgress } = {}) {
   // Fetch voices with limited parallelism (online voices are network-bound; on-device ones queue in the worker).
   const n = project.scenes.length;
   const clips = new Array(n).fill(null);
-  let done = 0, next = 0, failed = 0;
+  let done = 0, next = 0, failed = 0, quotaHit = false;
+  // When the free online quota is gone, English falls back to a matching on-device voice; Hindi has none.
+  const deviceFallback = () => (project.language === 'hi' ? null : /male\b/.test(voiceDesc(project.voice)) && !/female/.test(voiceDesc(project.voice)) ? 'am_michael' : 'af_heart');
   const worker = async () => {
     while (next < n) {
       const i = next++;
       try {
         const text = project.scenes[i].narration;
         // Busy/5xx errors from the online voice are usually momentary: try up to 3 times with backoff.
+        // A used-up quota is not: stop asking and fall back.
         for (let attempt = 0; ; attempt++) {
-          try { clips[i] = await speak(text, project.voice, project.voiceSpeed || 1, project.language, project.format); break; }
+          const v = quotaHit && project.voice.startsWith('gm_') ? deviceFallback() : project.voice;
+          if (!v) throw new Error('free online-voice limit reached');
+          try { clips[i] = await speak(text, v, project.voiceSpeed || 1, project.language, project.format); break; }
           catch (e) {
+            if (e.quota) { if (!quotaHit) console.info('[timeline] online voice quota used up, falling back'); quotaHit = true; continue; }
             if (attempt >= 2 || !project.voice.startsWith('gm_')) throw e;
             console.info(`[timeline] scene ${i + 1} voice busy, retrying (${e.message})`);
             await new Promise((r) => setTimeout(r, 1500 * (attempt + 1) + Math.random() * 500));
           }
         }
-        if (clips[i] && project.voice.startsWith('gm_') && clips[i].samples.length / clips[i].sampleRate < expectedSeconds(text, project.language) * 0.45) {
+        if (clips[i] && !quotaHit && project.voice.startsWith('gm_') && clips[i].samples.length / clips[i].sampleRate < expectedSeconds(text, project.language) * 0.45) {
           // retry once with a tiny change so it isn't served from cache
           const again = await speak(`${text} `, project.voice, project.voiceSpeed || 1, project.language, project.format);
           if (again && again.samples.length > clips[i].samples.length) clips[i] = again;
@@ -98,10 +106,13 @@ export async function buildTimeline(project, { onProgress } = {}) {
           else console.info(`[timeline] scene ${i + 1} sounded incomplete, re-recording it`);
         });
       } else console.info('[timeline] one-take split not reliable, voicing scene by scene');
-    } catch (e) { console.warn('[timeline] one-take voice failed, voicing scene by scene:', e.message); }
+    } catch (e) { if (e.quota) quotaHit = true; console.warn('[timeline] one-take voice failed, voicing scene by scene:', e.message); }
   }
   if (project.voice && project.voice !== 'none' && project.voice !== 'upload') await Promise.all(Array.from({ length: project.voice.startsWith('gm_') ? 2 : 3 }, worker));
-  if (failed) onProgress?.(1, `${failed} scene(s) couldn't be voiced and will be silent`);
+  if (quotaHit) onProgress?.(1, project.language === 'hi'
+    ? "Today's free Hindi voice limit is used up, so some scenes are silent. Try again later or upload your own voiceover."
+    : "Today's free online-voice limit is used up, so an on-device voice was used instead.");
+  else if (failed) onProgress?.(1, `${failed} scene(s) couldn't be voiced and will be silent`);
   for (let i = 0; i < n; i++) {
     const s = project.scenes[i];
     const clip = clips[i];

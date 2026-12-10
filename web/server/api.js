@@ -189,6 +189,8 @@ const TTS_FORMAT = {
   versus: ' Sound fair and curious, like a friendly debate host.',
 };
 
+const ttsCooldown = new Map(); // model -> time its free quota is expected back (per server instance)
+
 async function handleTTS(body, env, cors) {
   if (!env.GEMINI_API_KEY) return json({ error: 'The online voice isn\'t set up on this server.' }, 503, cors);
   // One line (`text`) or a whole script (`texts`) in one take, scenes separated by long pauses.
@@ -199,8 +201,11 @@ async function handleTTS(body, env, cors) {
   const lang = body.language === 'hi' ? 'hi' : 'en';
   const style = TTS_STYLE[lang] + (TTS_FORMAT[body.format] || '');
   const models = [env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-tts', env.GEMINI_TTS_FALLBACK_MODEL || 'gemini-3.8-flash-lite-tts'];
-  let lastErr;
+  let lastErr; let quota = 0; let tried = 0;
   for (const [idx, model] of [...new Set(models)].entries()) {
+    // Skip a model this server instance already saw run out of free quota (saves a slow, doomed request).
+    if ((ttsCooldown.get(model) || 0) > Date.now()) { quota++; tried++; continue; }
+    tried++;
     try {
       const r = await timedFetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
         method: 'POST',
@@ -215,7 +220,21 @@ async function handleTTS(body, env, cors) {
       const audio = findAudio(await r.json());
       if (audio) return json({ audio: audio.data, mime: audio.mime || 'audio/wav', model, parts: parts.length }, 200, cors);
       lastErr = new Error('no audio in TTS response');
-    } catch (e) { lastErr = e; console.warn(`[tts] ${model} failed:`, e.message); }
+    } catch (e) {
+      lastErr = e;
+      if (e.http === 429) {
+        quota++;
+        const daily = /per day/i.test(e.message);
+        const m = /retry in (?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?/i.exec(e.message) || [];
+        const wait = ((+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0)) * 1000 || (daily ? 3600e3 : 30e3);
+        ttsCooldown.set(model, Date.now() + Math.min(wait, 6 * 3600e3));
+        console.info(`[tts] ${model} out of free quota (${daily ? 'daily' : 'per-minute'}), cooling down ${Math.round(wait / 1000)}s`);
+      } else console.warn(`[tts] ${model} failed:`, e.message);
+    }
+  }
+  if (quota && quota === tried) {
+    // Not a crash: the free voice quota is used up. Tell the app so it stops asking and falls back.
+    return json({ error: 'Today\'s free online-voice limit is used up. English videos switch to an on-device voice; for Hindi, try again later or upload your own voiceover.', quota: true }, 429, cors);
   }
   throw Object.assign(lastErr || new Error('tts failed'), { status: 502, publicMessage: 'The online voice is busy right now. Try again in a minute, or pick an on-device voice.' });
 }
@@ -342,9 +361,17 @@ async function complete(env, system, user) {
   const list = activeProviders(env);
   if (!list.length) throw Object.assign(new Error('no providers'), { status: 503, publicMessage: 'No AI provider configured' });
   const errors = [];
+  const t0 = Date.now();
   for (const p of list) {
     try {
-      const text = await p.call(env, system, user);
+      let text;
+      try { text = await p.call(env, system, user); }
+      catch (e) {
+        // "High demand" 503s usually clear within seconds: one short retry if there's time left.
+        if (e.http !== 503 || Date.now() - t0 > 30000) throw e;
+        await new Promise((r) => setTimeout(r, 1500));
+        text = await p.call(env, system, user);
+      }
       const data = parseJSON(text);
       if (data) return { data, provider: p.name };
       errors.push(`${p.name}: unparseable`);
@@ -374,7 +401,7 @@ async function timedFetch(url, init, ms = 25000) {
   const t = setTimeout(() => ctrl.abort(), ms);
   try {
     const r = await fetch(url, { ...init, signal: ctrl.signal });
-    if (!r.ok) throw new Error(`HTTP ${r.status} ${(await r.text()).slice(0, 160)}`);
+    if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status} ${(await r.text()).slice(0, 200)}`), { http: r.status });
     return r;
   } finally { clearTimeout(t); }
 }

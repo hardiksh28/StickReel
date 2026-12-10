@@ -43,3 +43,13 @@ test('trimSilence removes leading/trailing silence and keeps the speech', () => 
   assert.ok(dur < 1.3 && dur > 0.95, `trimmed duration ${dur}`);
   assert.ok(Math.abs(out.samples[0]) < 1e-3, 'fades in from silence');
 });
+
+test('lenient split cuts at the quietest spot when pauses are too short to trust', () => {
+  const sr = 8000; const seg = (s, amp) => Float32Array.from({ length: Math.round(s * sr) }, (_, i) => amp * Math.sin(i / 3));
+  const parts = [seg(2, 0.5), seg(0.08, 0), seg(2, 0.5)];
+  const samples = new Float32Array(parts.reduce((a, p) => a + p.length, 0)); let o = 0; for (const p of parts) { samples.set(p, o); o += p.length; }
+  assert.equal(splitAtPauses({ samples, sampleRate: sr }, ['aaaa bbbb', 'cccc dddd']), null);
+  const cut = splitAtPauses({ samples, sampleRate: sr }, ['aaaa bbbb', 'cccc dddd'], { lenient: true });
+  assert.equal(cut.length, 2);
+  assert.ok(Math.abs(cut[0].samples.length / sr - 2.04) < 0.06);
+});
