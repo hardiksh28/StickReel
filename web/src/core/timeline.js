@@ -61,7 +61,15 @@ export async function buildTimeline(project, { onProgress } = {}) {
       const i = next++;
       try {
         const text = project.scenes[i].narration;
-        clips[i] = await speak(text, project.voice, project.voiceSpeed || 1, project.language, project.format);
+        // Busy/5xx errors from the online voice are usually momentary: try up to 3 times with backoff.
+        for (let attempt = 0; ; attempt++) {
+          try { clips[i] = await speak(text, project.voice, project.voiceSpeed || 1, project.language, project.format); break; }
+          catch (e) {
+            if (attempt >= 2 || !project.voice.startsWith('gm_')) throw e;
+            console.info(`[timeline] scene ${i + 1} voice busy, retrying (${e.message})`);
+            await new Promise((r) => setTimeout(r, 1500 * (attempt + 1) + Math.random() * 500));
+          }
+        }
         if (clips[i] && project.voice.startsWith('gm_') && clips[i].samples.length / clips[i].sampleRate < expectedSeconds(text, project.language) * 0.45) {
           // retry once with a tiny change so it isn't served from cache
           const again = await speak(`${text} `, project.voice, project.voiceSpeed || 1, project.language, project.format);
@@ -92,7 +100,7 @@ export async function buildTimeline(project, { onProgress } = {}) {
       } else console.info('[timeline] one-take split not reliable, voicing scene by scene');
     } catch (e) { console.warn('[timeline] one-take voice failed, voicing scene by scene:', e.message); }
   }
-  if (project.voice && project.voice !== 'none' && project.voice !== 'upload') await Promise.all([worker(), worker(), worker()]);
+  if (project.voice && project.voice !== 'none' && project.voice !== 'upload') await Promise.all(Array.from({ length: project.voice.startsWith('gm_') ? 2 : 3 }, worker));
   if (failed) onProgress?.(1, `${failed} scene(s) couldn't be voiced and will be silent`);
   for (let i = 0; i < n; i++) {
     const s = project.scenes[i];

@@ -11,9 +11,10 @@
 - **Edit everything:** every line, pose (16), face (7), prop (26), camera move and sound, with live scene previews. You can also ask the AI to rewrite a single scene.
 - **Characters:** one or two stick figures per scene, each with its own ink colour and an accessory (cap, glasses, bow, tie, crown, headphones, hair).
 - **3 looks:** Chalkboard, Paper Doodle, Neon Night. The accent colour comes from the topic.
-- **Voices:**
-  - 6 English voices that run on the user's device (Kokoro-82M), free and private.
-  - 4 online voices (Gemini TTS) that speak Hindi and 100+ languages, using the same Gemini key.
+- **Voices (18, all named):**
+  - On-device English: Maya, Bella, Ethan, Jake, Emma, George. Free, private, offline after the first download.
+  - Online (Gemini 3.8 Flash TTS): Ananya, Meera, Priya, Isha, Kavya, Sunita, Arjun, Rohan, Vikram, Kabir, Aditya, Raghav. They speak Hindi, English and 100+ languages. The whole script is recorded in one take for consistent tone, split at the pauses, and checked for skipped lines.
+  - Every voice is trimmed, EQ'd and compressed, and the music ducks under speech.
 - **Captions:** word-by-word, bottom or middle, three sizes. A progress bar, procedural music and sound effects are mixed in.
 - **Export:**
   - MP4 at 1080p or 720p, in 9:16, 16:9 or 1:1, made on the user's device.
@@ -43,7 +44,7 @@ Without a key, scripts come from a built-in template and the online voices show 
 | `GEMINI_API_KEY` | Recommended | AI scripts + online (Hindi) voices. Free key at aistudio.google.com |
 | `GROQ_API_KEY`, `OPENROUTER_API_KEY` | Optional | Backup script writers if Gemini is busy |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Optional | Shared rate limiting across Vercel instances (free Upstash tier) |
-| `GEMINI_MODEL`, `GEMINI_TTS_MODEL` | Optional | Override model IDs if Google renames them |
+| `GEMINI_MODEL`, `GEMINI_TTS_MODEL`, `GEMINI_TTS_FALLBACK_MODEL` | Optional | Override model IDs if Google renames them (TTS defaults: `gemini-3.8-flash-tts`, then `gemini-3.8-flash-lite-tts`) |
 | `DODO_API_KEY` | For payments | Dodo Payments API key (Developer → API Keys) |
 | `DODO_PRODUCT_ID` | For payments | The one-time $2 "Week Pass" product's ID |
 | `PASS_SECRET` | For payments | Any long random string; signs the pass tokens. Changing it invalidates existing passes |
@@ -65,7 +66,7 @@ No webhook is needed: after checkout, Dodo sends the buyer back to `/pricing.htm
 
 ## SEO pages
 
-`web/scripts/seo-data.mjs` holds the content for the keyword pages, templates and guides. `npm run build` (and `npm run dev`) regenerates them into `web/public`, along with `sitemap.xml` and `robots.txt`. To add a template, add an entry to `TEMPLATES` and rebuild.
+`web/scripts/seo-data.mjs` holds the content for the keyword pages, templates and guides. Social images for templates are rendered with `node scripts/render-og.mjs` (needs `npx vite --port 5199` running) and committed in `web/public/og/`. `npm run build` (and `npm run dev`) regenerates them into `web/public`, along with `sitemap.xml` and `robots.txt`. To add a template, add an entry to `TEMPLATES` and rebuild.
 
 ## Deploy on Cloudflare (free, commercial use allowed)
 
