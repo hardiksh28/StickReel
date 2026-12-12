@@ -639,7 +639,7 @@ function boot() {
       if (lines.length) {
         const lang = d.lang === 'hi' ? 'hi' : 'en';
         state.project = normalizeProject({ ...state.draft, id: uid('pr'), title: d.title, topic: d.topic, format: d.format, language: lang,
-          voice: lang === 'hi' ? 'none' : (state.draft.voice?.startsWith('gm_') || state.draft.voice === 'none' ? 'af_heart' : state.draft.voice),
+          voice: lang === 'hi' ? 'gm_Sulafat' : (state.draft.voice?.startsWith('gm_') || state.draft.voice === 'none' ? 'af_heart' : state.draft.voice),
           scenes: lines.map((l, i) => {
             const q = (d.quizzes || []).find((x) => x.i === i);
             return { ...directOffline(l, i, lines.length), ...(q ? { interactive: { kind: 'quiz', seconds: 5, question: q.question, options: q.options, answer: q.answer }, characters: [{ pose: 'think', expression: 'thinking', side: 'center' }] } : {}) };

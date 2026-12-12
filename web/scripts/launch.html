@@ -1,0 +1,130 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Launch image renderer</title>
+<style>body{margin:0;background:#fff}canvas{display:block}</style></head>
+<body>
+<canvas id="c" width="1270" height="760"></canvas>
+<script type="module">
+// Dev-only tool (served by `vite`): renders Product Hunt / directory gallery images with the real renderer.
+// Driven by scripts/render-launch.mjs (?shot=hero|hindi|quiz|formats|thumb).
+import '@fontsource/kalam/700.css';
+import '@fontsource/atkinson-hyperlegible/700.css';
+import { normalizeProject } from '/src/core/schema.js';
+import { estimateTimeline } from '/src/core/timeline.js';
+import { renderFrame, ensureFonts } from '/src/render/scene.js';
+import { directOffline } from '/src/core/voiceover.js';
+import { TEMPLATES } from '/scripts/seo-data.mjs';
+import { VOICES } from '/src/core/tts.js';
+
+const shot = new URLSearchParams(location.search).get('shot') || 'hero';
+const tpl = (slug) => TEMPLATES.find((t) => t.slug === slug);
+function project(slug, theme, aspect = '9:16') {
+  const d = tpl(slug);
+  return normalizeProject({ topic: d.topic, title: d.title, theme, aspect, language: d.lang === 'hi' ? 'hi' : 'en', format: d.format,
+    watermark: false, progress: true, captions: true,
+    scenes: d.lines.map((l, i) => {
+      const q = (d.quizzes || []).find((x) => x.i === i);
+      return { ...directOffline(l, i, d.lines.length), ...(i === 0 ? { onScreenText: d.title.length <= 24 ? d.title : '' } : {}),
+        ...(q ? { interactive: { kind: 'quiz', seconds: 5, question: q.question, options: q.options, answer: q.answer }, characters: [{ pose: 'think', expression: 'thinking', side: 'center' }] } : {}) };
+    }) });
+}
+/** Render one frame of a project; `at` picks a moment: [sceneIndex, fraction of that scene] or 'quiz'. */
+function frame(p, at) {
+  const { width, height } = { '9:16': { width: 1080, height: 1920 }, '16:9': { width: 1920, height: 1080 }, '1:1': { width: 1080, height: 1080 } }[p.aspect];
+  const cv = Object.assign(document.createElement('canvas'), { width, height });
+  const tl = estimateTimeline(p);
+  let t;
+  if (at === 'quiz') { const s = tl.scenes.find((x) => x.qStart != null); t = s.qStart + 2.2; }
+  else { const s = tl.scenes[at[0]]; t = s.speechStart + (s.speechEnd - s.speechStart) * at[1]; }
+  renderFrame(cv.getContext('2d'), p, tl, t);
+  return cv;
+}
+
+await ensureFonts();
+await document.fonts.load('700 40px "Atkinson Hyperlegible"');
+await document.fonts.load('700 40px Kalam');
+const C = document.getElementById('c');
+const c = C.getContext('2d');
+const INK = '#25272c', YEL = '#ffe94d', BLUE = '#1d3fbf', GREY = '#5d6472';
+
+function notebook(w, h) {
+  c.fillStyle = '#f7f9fc'; c.fillRect(0, 0, w, h);
+  c.strokeStyle = '#dde6f4'; c.lineWidth = 1;
+  for (let x = 0; x < w; x += 28) { c.beginPath(); c.moveTo(x + 0.5, 0); c.lineTo(x + 0.5, h); c.stroke(); }
+  for (let y = 0; y < h; y += 28) { c.beginPath(); c.moveTo(0, y + 0.5); c.lineTo(w, y + 0.5); c.stroke(); }
+  c.fillStyle = 'rgba(229,72,77,0.55)'; c.fillRect(64, 0, 3, h);
+}
+function phone(img, x, y, w, rot = 0) {
+  const h = w * 16 / 9 + 20;
+  c.save(); c.translate(x, y); c.rotate(rot);
+  c.fillStyle = INK; c.beginPath(); c.roundRect(12, 12, w + 20, h + 20, 30); c.fill();
+  c.fillStyle = YEL; c.beginPath(); c.roundRect(0, 0, w + 20, h + 20, 30); c.fill(); c.strokeStyle = INK; c.lineWidth = 3; c.stroke();
+  c.save(); c.beginPath(); c.roundRect(10, 10, w, h, 22); c.clip(); c.drawImage(img, 10, 10, w, w * 16 / 9); c.restore();
+  c.restore();
+}
+function framed(img, x, y, w, h, rot = 0) {
+  c.save(); c.translate(x, y); c.rotate(rot);
+  c.fillStyle = INK; c.fillRect(8, 8, w + 12, h + 12);
+  c.fillStyle = '#fff'; c.fillRect(0, 0, w + 12, h + 12); c.strokeStyle = INK; c.lineWidth = 3; c.strokeRect(0, 0, w + 12, h + 12);
+  c.drawImage(img, 6, 6, w, h);
+  c.restore();
+}
+const wrap = (text, max, font) => { c.font = font; const out = []; let line = ''; for (const w of text.split(' ')) { const t = line ? `${line} ${w}` : w; if (c.measureText(t).width > max && line) { out.push(line); line = w; } else line = t; } out.push(line); return out; };
+function headline(text, x, y, max, size = 66) {
+  const lines = wrap(text, max, `700 ${size}px Kalam`);
+  c.save(); c.translate(x, y); c.rotate(-0.015); c.fillStyle = INK;
+  lines.forEach((l, i) => c.fillText(l, 0, i * size * 1.08)); c.restore();
+  return y + lines.length * size * 1.08;
+}
+function body(text, x, y, max, size = 26, color = GREY) {
+  const lines = wrap(text, max, `700 ${size}px "Atkinson Hyperlegible"`);
+  c.fillStyle = color; lines.forEach((l, i) => c.fillText(l, x, y + i * size * 1.35));
+  return y + lines.length * size * 1.35;
+}
+function marker(text, x, y, size = 26) {
+  c.font = `700 ${size}px "Atkinson Hyperlegible"`; const w = c.measureText(text).width;
+  c.fillStyle = YEL; c.fillRect(x - 10, y - size * 1.05, w + 20, size * 1.55);
+  c.fillStyle = INK; c.fillText(text, x, y);
+}
+function brand(x = 112, y = 84) { c.fillStyle = BLUE; c.font = '700 38px Kalam'; c.fillText('StickReel', x, y); }
+
+if (shot === 'thumb') {
+  C.width = 480; C.height = 480;
+  c.fillStyle = YEL; c.fillRect(0, 0, 480, 480);
+  const f = frame(project('why-sky-is-blue', 'chalkboard', '1:1'), [0, 0.5]);
+  c.save(); c.beginPath(); c.roundRect(34, 34, 412, 412, 54); c.clip(); c.drawImage(f, 34, 34, 412, 412); c.restore();
+  c.strokeStyle = INK; c.lineWidth = 10; c.beginPath(); c.roundRect(34, 34, 412, 412, 54); c.stroke();
+} else if (shot === 'hero') {
+  notebook(1270, 760); brand();
+  let y = headline('Type a topic. Get a stickman video.', 110, 200, 560, 70);
+  y = body('AI writes the script, a natural voice reads it, and the stickmen act it out with word-by-word captions. Ready to post in about a minute.', 112, y + 24, 540, 27);
+  marker('Free, no sign-up, runs in your browser', 122, y + 52, 26);
+  phone(frame(project('why-sky-is-blue', 'chalkboard'), [1, 0.55]), 690, 120, 230, -0.05);
+  phone(frame(project('solar-system-quiz', 'neon'), 'quiz'), 960, 70, 230, 0.04);
+} else if (shot === 'hindi') {
+  notebook(1270, 760); brand();
+  let y = headline('Hindi and English voices, each with a name', 110, 200, 700, 60);
+  y = body('Meera, Ananya, Arjun, Rohan and 14 more. Hindi scripts are read in natural Hinglish, and the whole video is recorded in one take.', 112, y + 20, 580, 26);
+  const names = VOICES.filter((v) => v.group === 'online').map((v) => v.name);
+  let x = 112, yy = y + 40;
+  c.font = '700 24px "Atkinson Hyperlegible"';
+  for (const n of names) { const w = c.measureText(n).width + 32; if (x + w > 700) { x = 112; yy += 52; } c.fillStyle = '#fff'; c.strokeStyle = INK; c.lineWidth = 2.5; c.beginPath(); c.roundRect(x, yy - 30, w, 42, 21); c.fill(); c.stroke(); c.fillStyle = INK; c.fillText(n, x + 16, yy); x += w + 12; }
+  phone(frame(project('upi-kaise-kaam-karta-hai', 'neon'), [2, 0.6]), 860, 70, 250, 0.03);
+} else if (shot === 'quiz') {
+  notebook(1270, 760); brand();
+  let y = headline('Quizzes viewers can actually tap', 110, 200, 560, 66);
+  y = body('Add a multiple-choice question with a countdown to any scene. Post the MP4 for comments, or share an interactive link that keeps score.', 112, y + 20, 540, 26);
+  marker('Great for teachers and quiz channels', 122, y + 50, 26);
+  phone(frame(project('solar-system-quiz', 'chalkboard'), 'quiz'), 730, 80, 220, -0.03);
+  phone(frame(project('india-geography-quiz', 'paper'), 'quiz'), 1005, 150, 200, 0.05);
+} else if (shot === 'formats') {
+  notebook(1270, 760); brand();
+  headline('Shorts, YouTube and square from one script', 110, 170, 1100, 52);
+  const pp = (a) => project('sip-explained', 'paper', a);
+  framed(frame(pp('16:9'), [1, 0.5]), 112, 270, 560, 315, -0.015);
+  framed(frame(pp('1:1'), [2, 0.5]), 720, 300, 280, 280, 0.02);
+  phone(frame(pp('9:16'), [3, 0.5]), 1040, 230, 150, 0.03);
+  body('16:9 for YouTube, 1:1 for feeds, 9:16 for Shorts and Reels. MP4 export right in the browser.', 112, 690, 1050, 24);
+}
+window.__done = true;
+</script>
+</body></html>
