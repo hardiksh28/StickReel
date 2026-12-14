@@ -1,0 +1,273 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Promo renderer</title>
+<style>body{margin:0;background:#fff}canvas{display:block}</style></head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// Dev-only: the 1920x1080 launch promo, drawn as a pure function of time and filmed by scripts/render-promo.mjs.
+import '@fontsource/kalam/700.css';
+import '@fontsource/atkinson-hyperlegible/400.css';
+import '@fontsource/atkinson-hyperlegible/700.css';
+import { normalizeProject } from '/src/core/schema.js';
+import { estimateTimeline } from '/src/core/timeline.js';
+import { renderFrame, ensureFonts } from '/src/render/scene.js';
+import { directOffline } from '/src/core/voiceover.js';
+import { TEMPLATES } from '/scripts/seo-data.mjs';
+
+// Phrase timings measured from the voiceover's pauses.
+const T = { got: 1.58, s2: 2.84, type: 4.43, s3: 5.74, edit: 7.0, s4: 8.92, eng: 9.93, hin: 10.68, s5: 11.74, s6: 14.37, shorts: 16.12,
+  s7: 17.45, nosign: 18.10, browser: 19.11, s8: 20.48, tryit: 21.39, end: 23.5 };
+window.DURATION = T.end;
+
+const INK = '#25272c', YEL = '#ffe94d', BLUE = '#1d3fbf', GREY = '#5d6472', GREEN = '#1f9d55', PAPER = '#f7f9fc';
+const C = document.getElementById('c'); const c = C.getContext('2d');
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const ease = (x) => { x = clamp(x); return 1 - Math.pow(1 - x, 3); };
+const back = (x) => { x = clamp(x); const s = 1.7; return 1 + (s + 1) * Math.pow(x - 1, 3) + s * Math.pow(x - 1, 2); };
+const prog = (t, a, d = 0.35) => clamp((t - a) / d);
+
+const tpl = (slug) => TEMPLATES.find((x) => x.slug === slug);
+function project(slug, theme, aspect = '9:16') {
+  const d = tpl(slug);
+  return normalizeProject({ topic: d.topic, title: d.title, theme, aspect, language: d.lang === 'hi' ? 'hi' : 'en', format: d.format,
+    watermark: false, progress: true, captions: true,
+    scenes: d.lines.map((l, i) => {
+      const q = (d.quizzes || []).find((x) => x.i === i);
+      return { ...directOffline(l, i, d.lines.length), ...(i === 0 ? { onScreenText: d.title.length <= 24 ? d.title : '' } : {}),
+        ...(q ? { interactive: { kind: 'quiz', seconds: 5, question: q.question, options: q.options, answer: q.answer }, characters: [{ pose: 'think', expression: 'thinking', side: 'center' }] } : {}) };
+    }) });
+}
+const DIMS = { '9:16': [1080, 1920], '16:9': [1920, 1080], '1:1': [1080, 1080] };
+function player(p, scale = 0.5) {
+  const [w, h] = DIMS[p.aspect];
+  // The renderer works in full-size coordinates (and resets transforms), so draw full size; callers scale on drawImage.
+  const cv = Object.assign(document.createElement('canvas'), { width: w, height: h });
+  const x = cv.getContext('2d'); const tl = estimateTimeline(p);
+  return { cv, tl, at(t) { renderFrame(x, p, tl, Math.max(0, Math.min(t, tl.duration - 0.05))); return cv; } };
+}
+
+await ensureFonts();
+for (const f of ['700 40px Kalam', '700 40px "Atkinson Hyperlegible"', '400 40px "Atkinson Hyperlegible"']) await document.fonts.load(f);
+
+const sky = player(project('why-sky-is-blue', 'chalkboard'));
+const upi = player(project('upi-kaise-kaam-karta-hai', 'neon'));
+const quiz = player(project('solar-system-quiz', 'paper'));
+const quizStart = quiz.tl.scenes.find((s) => s.qStart != null).qStart;
+const sip = { w: player(project('sip-explained', 'paper', '16:9'), 0.3), s: player(project('sip-explained', 'paper', '1:1'), 0.4), v: player(project('sip-explained', 'paper'), 0.35) };
+// Static thumbnails for the script cards.
+const thumbs = sky.tl.scenes.slice(0, 4).map((s) => { const p = player(project('why-sky-is-blue', 'chalkboard'), 0.18); return p.at(s.speechStart + 0.6 * (s.speechEnd - s.speechStart)); }).map((cv) => { const k = document.createElement('canvas'); k.width = cv.width; k.height = cv.height; k.getContext('2d').drawImage(cv, 0, 0); return k; });
+const skyLines = tpl('why-sky-is-blue').lines;
+
+// ---------- drawing helpers ----------
+function background(t) {
+  c.fillStyle = PAPER; c.fillRect(0, 0, 1920, 1080);
+  c.strokeStyle = '#e1e8f3'; c.lineWidth = 1.2;
+  const off = (t * 8) % 40;
+  for (let x = -40 + off; x < 1920; x += 40) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 1080); c.stroke(); }
+  for (let y = 0; y < 1080; y += 40) { c.beginPath(); c.moveTo(0, y + 0.5); c.lineTo(1920, y + 0.5); c.stroke(); }
+}
+function font(size, kind = 'k') { return kind === 'k' ? `700 ${size}px Kalam` : kind === 'b' ? `700 ${size}px "Atkinson Hyperlegible"` : `400 ${size}px "Atkinson Hyperlegible"`; }
+/** Words pop in one by one starting at t0. Returns nothing; `hl` = words to put on a yellow marker. */
+function kinetic(t, t0, text, x, y, size, { max = 820, hl = [], color = INK, stagger = 0.07, align = 'left' } = {}) {
+  c.font = font(size); const words = text.split(' ');
+  const lines = []; let line = [];
+  for (const w of words) { const test = [...line, w].join(' '); if (c.measureText(test).width > max && line.length) { lines.push(line); line = [w]; } else line.push(w); }
+  lines.push(line);
+  let k = 0;
+  lines.forEach((ln, li) => {
+    let lw = c.measureText(ln.join(' ')).width; let xx = align === 'center' ? x - lw / 2 : x; const yy = y + li * size * 1.1;
+    for (const w of ln) {
+      const p = back(prog(t, t0 + k * stagger, 0.32)); const a = clamp(prog(t, t0 + k * stagger, 0.18));
+      const ww = c.measureText(w).width;
+      if (a > 0) {
+        c.save(); c.globalAlpha = a; c.translate(xx + ww / 2, yy + (1 - p) * 30); c.scale(0.85 + 0.15 * p, 0.85 + 0.15 * p);
+        if (hl.includes(w.replace(/[.,—…]/g, ''))) { c.fillStyle = YEL; c.fillRect(-ww / 2 - 10, -size * 0.78, ww + 20, size * 1.0); }
+        c.fillStyle = color; c.textAlign = 'center'; c.fillText(w, 0, 0); c.restore();
+      }
+      xx += ww + c.measureText(' ').width; k++;
+    }
+  });
+}
+function phone(img, cx, cy, w, { rot = 0, alpha = 1, scale = 1 } = {}) {
+  const h = w * 16 / 9; const pad = w * 0.045;
+  c.save(); c.globalAlpha = alpha; c.translate(cx, cy); c.rotate(rot); c.scale(scale, scale); c.translate(-(w + 2 * pad) / 2, -(h + 2 * pad) / 2);
+  c.fillStyle = INK; c.beginPath(); c.roundRect(14, 16, w + 2 * pad, h + 2 * pad, 40); c.fill();
+  c.fillStyle = YEL; c.beginPath(); c.roundRect(0, 0, w + 2 * pad, h + 2 * pad, 40); c.fill(); c.strokeStyle = INK; c.lineWidth = 4; c.stroke();
+  c.save(); c.beginPath(); c.roundRect(pad, pad, w, h, 28); c.clip(); c.drawImage(img, pad, pad, w, h); c.restore();
+  c.restore();
+}
+function card(x, y, w, h, { r = 22, fill = '#fff', shadow = true, lw = 3 } = {}) {
+  if (shadow) { c.fillStyle = INK; c.beginPath(); c.roundRect(x + 8, y + 10, w, h, r); c.fill(); }
+  c.fillStyle = fill; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); c.strokeStyle = INK; c.lineWidth = lw; c.stroke();
+}
+function inputBox(t, x, y, w, text, typedAt, { cps = 22, button = true } = {}) {
+  card(x, y, w, 120, { r: 60 });
+  const n = Math.floor(clamp((t - typedAt) * cps, 0, text.length));
+  c.font = font(46, 'b'); c.fillStyle = n ? INK : '#9aa3b2'; c.textAlign = 'left';
+  const shown = n ? text.slice(0, n) : 'Type any topic…';
+  c.fillText(shown, x + 54, y + 76);
+  if (Math.floor(t * 2.4) % 2 === 0 || (n > 0 && n < text.length)) { const cw = n ? c.measureText(shown).width : 0; c.fillStyle = BLUE; c.fillRect(x + 56 + cw, y + 36, 4, 52); }
+  if (button) {
+    const done = n >= text.length; const bx = x + w - 230;
+    c.fillStyle = done ? YEL : '#eef1f6'; c.beginPath(); c.roundRect(bx, y + 18, 200, 84, 42); c.fill(); c.strokeStyle = INK; c.lineWidth = 3; c.stroke();
+    c.fillStyle = INK; c.font = font(38, 'b'); c.textAlign = 'center'; c.fillText('Make it', bx + 100, y + 73); c.textAlign = 'left';
+  }
+}
+function stickman(cx, cy, s, t, { wave = true } = {}) {
+  c.save(); c.translate(cx, cy); c.strokeStyle = INK; c.lineWidth = 9 * s; c.lineCap = 'round';
+  c.beginPath(); c.arc(0, -150 * s, 42 * s, 0, Math.PI * 2); c.fillStyle = '#fff'; c.fill(); c.stroke();
+  c.fillStyle = INK; c.beginPath(); c.arc(-14 * s, -156 * s, 5 * s, 0, 7); c.arc(14 * s, -156 * s, 5 * s, 0, 7); c.fill();
+  c.beginPath(); c.arc(0, -142 * s, 18 * s, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
+  c.beginPath(); c.moveTo(0, -108 * s); c.lineTo(0, 20 * s); c.moveTo(0, 20 * s); c.lineTo(-40 * s, 120 * s); c.moveTo(0, 20 * s); c.lineTo(40 * s, 120 * s);
+  c.moveTo(0, -80 * s); c.lineTo(-60 * s, -10 * s);
+  const a = wave ? -1.2 + Math.sin(t * 9) * 0.35 : -0.6;
+  c.moveTo(0, -80 * s); c.lineTo(Math.cos(a) * 80 * s, -80 * s + Math.sin(a) * 80 * s); c.stroke();
+  c.restore();
+}
+function brandSmall(alpha = 1) { c.save(); c.globalAlpha = alpha; c.fillStyle = BLUE; c.font = font(44); c.textAlign = 'left'; c.fillText('StickReel', 90, 96); c.restore(); }
+/** Scene visibility with a short slide-in / fade-out. */
+function sceneAlpha(t, a, b) { return clamp((t - a) / 0.2) * clamp((b - t) / 0.2); }
+
+// ---------- scenes ----------
+function s1(t) { // 0–2.84 "I typed one line… and got this."
+  kinetic(t, 0.05, 'I typed one line…', 150, 470, 112, { max: 1000, hl: ['one', 'line'] });
+  kinetic(t, T.got, 'and got this.', 150, 640, 112);
+  inputBox(t, 980, 140 - 60 * ease(prog(t, T.got - 0.2, 0.5)), 820, 'Why is the sky blue?', 0.15, { cps: 24 });
+  if (t > T.got - 0.25) {
+    const p = back(prog(t, T.got - 0.25, 0.45));
+    phone(sky.at(0.4 + (t - T.got) * 1.0 + 3.0), 1390, 660 + (1 - p) * 500, 330, { rot: 0.03, alpha: clamp(p * 1.5) });
+  }
+}
+function s2(t) { // 2.84–5.74 "This is StickReel. Type any topic —"
+  const lp = back(prog(t, T.s2, 0.45));
+  c.save(); c.translate(960, 330 - 140 * ease(prog(t, T.type - 0.3, 0.5))); c.scale(0.6 + 0.4 * lp, 0.6 + 0.4 * lp); c.globalAlpha = clamp(lp);
+  stickman(-330, 40, 0.8, t);
+  c.fillStyle = BLUE; c.font = font(170); c.textAlign = 'center'; c.fillText('StickReel', 90, 80); c.restore();
+  if (t > T.type - 0.2) {
+    const topics = ['How does SIP work?', 'UPI kaise kaam karta hai?', 'Why do we yawn?'];
+    const k = clamp(Math.floor((t - T.type) / 0.48), 0, 2);
+    const a = ease(prog(t, T.type - 0.2, 0.35));
+    c.save(); c.globalAlpha = a; c.translate(0, (1 - a) * 60);
+    inputBox(t, 460, 560, 1000, topics[k], T.type + k * 0.48, { cps: 60 });
+    kinetic(t, T.type, 'Type any topic', 960, 850, 92, { align: 'center', hl: ['topic'] });
+    c.restore();
+  }
+}
+function s3(t) { // 5.74–8.92 "AI writes the script, and you can edit every line."
+  kinetic(t, T.s3, 'AI writes the script.', 150, 400, 104, { max: 760 });
+  kinetic(t, T.edit, 'You edit every line.', 150, 650, 104, { max: 760, hl: ['every', 'line.'] });
+  for (let i = 0; i < 4; i++) {
+    const p = back(prog(t, T.s3 + 0.15 + i * 0.22, 0.4)); if (p <= 0) continue;
+    const y = 120 + i * 220 + (1 - p) * 80; const x = 1000;
+    c.save(); c.globalAlpha = clamp(p);
+    card(x, y, 800, 190, { r: 24 });
+    c.drawImage(thumbs[i], x + 18, y + 16, 88, 158);
+    c.fillStyle = YEL; c.beginPath(); c.roundRect(x + 128, y + 22, 110, 36, 18); c.fill();
+    c.fillStyle = INK; c.font = font(22, 'b'); c.fillText(`Scene ${i + 1}`, x + 145, y + 47);
+    let line = skyLines[i];
+    if (i === 1) { // the edited line
+      const from = 'Sunlight looks white, but it contains every colour.'; const to = 'Sunlight looks white, but it hides a rainbow.';
+      const e = t - T.edit - 0.25; const keep = 'Sunlight looks white, but it '.length;
+      if (e > 0) { const del = Math.floor(e * 40); const typed = Math.floor((e - (from.length - keep) / 40) * 22);
+        line = del < from.length - keep ? from.slice(0, from.length - del) : to.slice(0, keep + clamp(typed, 0, to.length - keep)); }
+      else line = from;
+      if (e > -0.2) { c.strokeStyle = BLUE; c.lineWidth = 4; c.beginPath(); c.roundRect(x + 120, y + 70, 660, 100, 14); c.stroke(); }
+    }
+    c.font = font(30, 'r'); c.fillStyle = INK;
+    const words = line.split(' '); let l1 = '', l2 = '';
+    for (const w of words) { if (c.measureText(l1 + ' ' + w).width < 620 && !l2) l1 = l1 ? l1 + ' ' + w : w; else l2 = l2 ? l2 + ' ' + w : w; }
+    c.fillText(l1, x + 136, y + 110); c.fillText(l2, x + 136, y + 150);
+    c.restore();
+  }
+}
+function s4(t) { // 8.92–11.74 "Pick a voice — English… or Hindi."
+  kinetic(t, T.s4, 'Pick a voice', 150, 300, 112);
+  kinetic(t, T.eng, 'English…', 150, 470, 112, { color: BLUE });
+  kinetic(t, T.hin, 'or Hindi.', 150, 620, 112, { hl: ['Hindi'] });
+  const voices = [['Maya', 'English'], ['Ethan', 'English'], ['Emma', 'English'], ['Meera', 'Hindi'], ['Arjun', 'Hindi'], ['Ananya', 'Hindi']];
+  const sel = t >= T.hin ? 3 : t >= T.eng ? 0 : -1;
+  voices.forEach(([n, l], i) => {
+    const p = back(prog(t, T.s4 + 0.1 + i * 0.06, 0.35)); if (p <= 0) return;
+    const col = i % 2, row = Math.floor(i / 2); const x = 820 + col * 330, y = 200 + row * 150;
+    c.save(); c.globalAlpha = clamp(p); c.translate(x + 150, y + 60); c.scale(0.8 + 0.2 * p + (i === sel ? 0.06 : 0), 0.8 + 0.2 * p + (i === sel ? 0.06 : 0)); c.translate(-150, -60);
+    card(0, 0, 300, 120, { r: 60, fill: i === sel ? YEL : '#fff' });
+    c.fillStyle = INK; c.font = font(38, 'b'); c.fillText(n, 36, 54); c.font = font(26, 'r'); c.fillStyle = GREY; c.fillText(l, 36, 92);
+    if (i === sel) for (let b = 0; b < 5; b++) { const hh = 14 + 30 * Math.abs(Math.sin(t * 11 + b * 1.3)); c.fillStyle = INK; c.fillRect(224 + b * 12, 60 - hh / 2, 7, hh); }
+    c.restore();
+  });
+  const pa = ease(prog(t, T.hin - 0.1, 0.4));
+  if (pa > 0) phone(upi.at(2 + (t - T.hin) * 1.0), 1640, 640 + (1 - pa) * 400, 250, { rot: 0.04, alpha: pa });
+  const pe = ease(prog(t, T.eng - 0.1, 0.35)) * (1 - ease(prog(t, T.hin - 0.1, 0.3)));
+  if (pe > 0) phone(sky.at(6 + (t - T.eng)), 1640, 640 + (1 - pe) * 400, 250, { rot: 0.04, alpha: pe });
+}
+function s5(t) { // 11.74–14.37 "Add a quiz your viewers can actually answer."
+  kinetic(t, T.s5, 'Add a quiz your viewers can actually answer.', 150, 380, 108, { max: 900, hl: ['quiz'] });
+  const p = back(prog(t, T.s5, 0.45));
+  phone(quiz.at(quizStart + 0.4 + (t - T.s5) * 1.0), 1450, 560 + (1 - p) * 500, 400, { rot: -0.02, alpha: clamp(p) });
+  const tap = T.s5 + 1.7; // a finger taps the right answer
+  if (t > tap - 0.3 && t < T.s6) {
+    const k = prog(t, tap, 0.5); const x = 1505, y = 533;
+    c.save(); c.globalAlpha = 1 - k; c.strokeStyle = BLUE; c.lineWidth = 8; c.beginPath(); c.arc(x, y, 20 + 70 * k, 0, 7); c.stroke(); c.restore();
+    c.fillStyle = 'rgba(29,63,191,0.85)'; c.beginPath(); c.arc(x, y, 22, 0, 7); c.fill();
+    if (t > tap + 0.15) { const q = back(prog(t, tap + 0.15, 0.3)); c.save(); c.translate(1720, 330); c.scale(q, q); c.fillStyle = GREEN; c.beginPath(); c.arc(0, 0, 64, 0, 7); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 14; c.lineCap = 'round'; c.beginPath(); c.moveTo(-26, 2); c.lineTo(-6, 24); c.lineTo(30, -22); c.stroke(); c.restore(); }
+  }
+}
+function s6(t) { // 14.37–17.45 "Then export an MP4, ready for Shorts."
+  kinetic(t, T.s6, 'Export an MP4,', 150, 330, 112, { hl: ['MP4,'] });
+  kinetic(t, T.shorts, 'ready for Shorts.', 150, 480, 112);
+  const pb = clamp((t - T.s6 - 0.2) / 1.4);
+  if (t < T.shorts + 0.1) {
+    const a = ease(prog(t, T.s6, 0.3)) * (1 - ease(prog(t, T.shorts - 0.1, 0.25)));
+    c.save(); c.globalAlpha = a;
+    card(980, 330, 780, 300, { r: 30 });
+    c.fillStyle = INK; c.font = font(44, 'b'); c.fillText(pb < 1 ? 'Making your MP4…' : 'Your MP4 is ready!', 1030, 420);
+    c.fillStyle = '#eef1f6'; c.beginPath(); c.roundRect(1030, 470, 680, 50, 25); c.fill(); c.strokeStyle = INK; c.lineWidth = 3; c.stroke();
+    c.fillStyle = pb < 1 ? YEL : GREEN; c.beginPath(); c.roundRect(1030, 470, Math.max(50, 680 * ease(pb)), 50, 25); c.fill(); c.stroke();
+    c.font = font(30, 'b'); c.fillStyle = GREY; c.fillText(`${Math.round(100 * ease(pb))}%`, 1030, 580);
+    c.restore();
+  } else {
+    const items = [[sip.v, 'v'], [sip.s, 's'], [sip.w, 'w']];
+    const tt = 3 + (t - T.shorts);
+    const v = back(prog(t, T.shorts, 0.4)); if (v > 0) phone(sip.v.at(tt), 1560, 620, 250, { rot: 0.03, scale: v });
+    const s = back(prog(t, T.shorts + 0.15, 0.4)); if (s > 0) { c.save(); c.translate(1180, 560); c.scale(s, s); c.drawImage(sip.s.at(tt), -170, -170, 340, 340); c.strokeStyle = INK; c.lineWidth = 4; c.strokeRect(-170, -170, 340, 340); c.restore(); }
+    const w = back(prog(t, T.shorts + 0.3, 0.4)); if (w > 0) { c.save(); c.translate(820, 830); c.scale(w, w); c.drawImage(sip.w.at(tt), -240, -135, 480, 270); c.strokeStyle = INK; c.lineWidth = 4; c.strokeRect(-240, -135, 480, 270); c.restore(); }
+  }
+}
+function s7(t) { // 17.45–20.48 "Free. No sign-up. Right in your browser."
+  const rows = [[T.s7, 'Free.', true], [T.nosign, 'No sign-up.', false], [T.browser, 'Right in your browser.', false]];
+  rows.forEach(([a, text, hl], i) => {
+    const p = back(prog(t, a, 0.3)); if (p <= 0) return;
+    c.save(); c.translate(960, 330 + i * 220); c.scale(1.4 - 0.4 * p, 1.4 - 0.4 * p); c.globalAlpha = clamp(p * 1.4);
+    c.font = font(150); const w = c.measureText(text).width;
+    if (hl) { c.fillStyle = YEL; c.fillRect(-w / 2 - 24, -118, w + 48, 150); }
+    c.fillStyle = INK; c.textAlign = 'center'; c.fillText(text, 0, 0); c.restore();
+  });
+}
+function s8(t) { // 20.48–end "StickReel. Try it today."
+  const p = back(prog(t, T.s8, 0.45));
+  c.save(); c.translate(960, 420); c.scale(0.6 + 0.4 * p, 0.6 + 0.4 * p); c.globalAlpha = clamp(p);
+  stickman(-420, 60, 1, t); c.fillStyle = BLUE; c.font = font(210); c.textAlign = 'center'; c.fillText('StickReel', 110, 100); c.restore();
+  const q = ease(prog(t, T.tryit, 0.35));
+  if (q > 0) {
+    c.save(); c.globalAlpha = q; c.translate(0, (1 - q) * 40);
+    c.font = font(70, 'b'); const url = 'stick-reel-khaki.vercel.app'; const w = c.measureText(url).width;
+    card(960 - w / 2 - 50, 640, w + 100, 130, { r: 65, fill: YEL });
+    c.fillStyle = INK; c.textAlign = 'center'; c.fillText(url, 960, 728);
+    c.font = font(60); c.fillText('Try it today. It’s free.', 960, 900); c.restore();
+  }
+}
+
+const SCENES = [[0, T.s2, s1], [T.s2, T.s3, s2], [T.s3, T.s4, s3], [T.s4, T.s5, s4], [T.s5, T.s6, s5], [T.s6, T.s7, s6], [T.s7, T.s8, s7], [T.s8, T.end + 1, s8]];
+window.draw = (t) => {
+  background(t);
+  for (const [a, b, fn] of SCENES) {
+    const al = a === 0 ? clamp((b - t) / 0.2) : sceneAlpha(t, a - 0.05, b);
+    if (al <= 0) continue;
+    c.save(); c.globalAlpha = al; c.translate((1 - clamp((t - a + 0.05) / 0.25)) * (a ? 60 : 0), 0); fn(t); c.restore();
+  }
+  if (t > T.s3 && t < T.s8) brandSmall(clamp((t - T.s3) / 0.3) * clamp((T.s8 - t) / 0.2));
+  return C.toDataURL('image/jpeg', 0.92);
+};
+window.__ready = true;
+</script>
+</body></html>
