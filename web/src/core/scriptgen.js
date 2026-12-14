@@ -1,3 +1,4 @@
+import { track } from './track.js';
 // Talks to the free AI script API (Cloudflare Worker). Falls back to the offline
 // generator so the app never dead-ends, even with zero API keys configured.
 import { normalizeProject, normalizeScene } from './schema.js';
@@ -30,10 +31,12 @@ export async function generateScript(opts) {
       topic: opts.topic, length: opts.length, language: opts.language, tone: opts.tone, format: opts.format, turnstileToken: opts.turnstileToken,
     });
     const project = normalizeProject({ ...opts, ...data.project, topic: opts.topic });
+    track('script_generated', { source: 'ai', provider: data.provider, format: opts.format, language: opts.language, length: opts.length });
     return { project, source: 'ai', provider: data.provider };
   } catch (err) {
     if (err.status === 422) throw err; // unsafe topic: tell the user, don't fake a script
     console.warn('[scriptgen] AI unavailable, using offline template:', err.message);
+    track('script_generated', { source: 'offline', format: opts.format, language: opts.language, reason: err.status || 'error' });
     return {
       project: offlineScript(opts),
       source: 'offline',

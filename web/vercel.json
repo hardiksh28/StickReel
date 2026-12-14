@@ -4,7 +4,15 @@
   "installCommand": "npm install",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "rewrites": [{ "source": "/studio", "destination": "/app.html" }],
+  "rewrites": [
+    { "source": "/studio", "destination": "/app.html" },
+    { "source": "/ph/static/:path(.*)", "destination": "https://us-assets.i.posthog.com/static/:path" },
+    { "source": "/ph/array/:path(.*)", "destination": "https://us-assets.i.posthog.com/array/:path" },
+    { "source": "/ph/:path(.*)", "destination": "https://us.i.posthog.com/:path" },
+    { "source": "/ph-eu/static/:path(.*)", "destination": "https://eu-assets.i.posthog.com/static/:path" },
+    { "source": "/ph-eu/array/:path(.*)", "destination": "https://eu-assets.i.posthog.com/array/:path" },
+    { "source": "/ph-eu/:path(.*)", "destination": "https://eu.i.posthog.com/:path" }
+  ],
   "headers": [
     {
       "source": "/(.*)",

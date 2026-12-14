@@ -1,3 +1,4 @@
+import { track } from './track.js';
 // Week Pass on the client: a signed token from our server, kept in localStorage.
 // The server signs it after Dodo confirms the payment; here we only store, check expiry,
 // and re-verify the signature with the server once per page load.
@@ -34,6 +35,7 @@ export async function refreshPass() {
 }
 
 export async function startCheckout(email) {
+  track('pass_checkout_started');
   const d = await post('/api/pass/checkout', { email });
   try { sessionStorage.setItem(SESSION_KEY, d.session_id || ''); localStorage.setItem(SESSION_KEY, d.session_id || ''); } catch { /* noop */ }
   location.href = d.checkout_url;

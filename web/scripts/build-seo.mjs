@@ -2,6 +2,7 @@
 // hub pages and sitemap.xml, into web/public (served as-is by Vercel/Cloudflare).
 // Run: node scripts/build-seo.mjs   (runs automatically before `vite build`).
 import { mkdirSync, writeFileSync, copyFileSync, readdirSync, rmSync, existsSync } from 'node:fs';
+import { REF_TO_UTM, posthogSnippet } from './head-snippets.mjs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { KEYWORD_PAGES, TEMPLATES, GUIDES, CATEGORIES } from './seo-data.mjs';
@@ -52,7 +53,9 @@ ${alternates.map((a) => `<link rel="alternate" hreflang="${a.lang}" href="${SITE
 <meta name="theme-color" content="#1d3fbf">
 ${jsonld.map((j) => `<script type="application/ld+json">${JSON.stringify(j)}</script>`).join('\n')}
 <script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+${REF_TO_UTM}
 <script defer src="/_vercel/insights/script.js"></script>
+${posthogSnippet(process.env.VITE_POSTHOG_KEY, process.env.VITE_POSTHOG_REGION)}
 </head>
 <body>
 <a class="skip" href="#content">Skip to content</a>

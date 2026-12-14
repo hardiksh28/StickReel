@@ -1,4 +1,5 @@
 import '@fontsource/kalam/700.css';
+import { track } from './core/track.js';
 import '@fontsource/atkinson-hyperlegible/400.css';
 import '@fontsource/atkinson-hyperlegible/700.css';
 import './styles/base.css';
@@ -287,6 +288,7 @@ function voiceoverDrop() {
     try {
       const { project, warning } = await projectFromVoiceover(file, { ...state.draft, topic: (state.draft.topic || '').trim() }, { onProgress: (m) => { status.textContent = m; } });
       state.project = project; invalidate(); await persistNow();
+      track('voiceover_uploaded', { scenes: project.scenes.length });
       toast(warning || 'Scenes built from your voiceover. Check the lines, then preview.', warning ? 'warn' : 'ok', 7000);
       state.busy = false; go('script');
     } catch (e) {
@@ -342,6 +344,7 @@ async function previewVoice(e) {
   const off = onVoiceProgress((p) => { btn.textContent = `Loading ${Math.round(p.progress || 0)}%`; });
   try {
     const nm = voiceName(v);
+    track('voice_previewed', { voice: v, name: nm, language: state.draft.language });
     const sample = state.draft.language === 'hi' ? `नमस्ते! मैं ${nm} हूँ। चलिए आज कुछ मज़ेदार सीखते हैं।` : `Hi, I'm ${nm}! Let's explain something amazing in under a minute.`;
     const clip = await speak(sample, v, state.draft.voiceSpeed, state.draft.language, state.draft.format);
     const ac = new AudioContext();
@@ -551,6 +554,7 @@ function previewView() {
         bar.firstChild.style.width = `${Math.round(f * 100)}%`; bar.setAttribute('aria-valuenow', Math.round(f * 100)); exportStatus.textContent = msg;
       } });
       window.__lastExport = res;
+      track('video_exported', { aspect: p.aspect, theme: p.theme, format: p.format, language: p.language, voice: p.voice, quality: p.quality, scenes: p.scenes.length, seconds: Math.round(tl.duration), badge: !!withPass(p).watermark, render_s: Math.round((performance.now() - started) / 1000) });
       const name = `${slug(p.title)}.${res.ext}`;
       const url = URL.createObjectURL(res.blob);
       exportStatus.textContent = `Made in ${((performance.now() - started) / 1000).toFixed(0)} s, ${(res.blob.size / 1048576).toFixed(1)} MB ${res.ext.toUpperCase()}.`;
@@ -644,8 +648,9 @@ function boot() {
             const q = (d.quizzes || []).find((x) => x.i === i);
             return { ...directOffline(l, i, lines.length), ...(q ? { interactive: { kind: 'quiz', seconds: 5, question: q.question, options: q.options, answer: q.answer }, characters: [{ pose: 'think', expression: 'thinking', side: 'center' }] } : {}) };
           }) });
-        history.replaceState(null, '', location.pathname);
+        history.replaceState(null, '', location.pathname + location.search);
         persistNow(); state.step = 'script';
+        track('template_opened', { title: d.title, language: lang, format: d.format });
       }
     } catch (e) { console.warn('bad #script link', e); }
   }

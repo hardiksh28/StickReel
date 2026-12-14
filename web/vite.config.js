@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from 'vite';
 import { resolve } from 'node:path';
+import { REF_TO_UTM, posthogSnippet } from './scripts/head-snippets.mjs';
 
 // Serves /api/* inside the Vite dev server using the same code as production
 // (server/api.js), so `npm run dev` alone gives you AI scripts locally.
@@ -47,7 +48,12 @@ export default defineConfig(({ mode }) => {
       .filter((k) => env[k]).map((k) => [k, env[k]]),
   );
   return {
-    plugins: [localApi(keys)],
+    plugins: [localApi(keys), {
+      name: 'stickreel-head',
+      // ref → utm_source first, then PostHog (only when VITE_POSTHOG_KEY is set, e.g. in Vercel's env vars).
+      transformIndexHtml: (html) => html.replace('<head>', `<head>\n${REF_TO_UTM}`)
+        .replace('</head>', `${posthogSnippet(env.VITE_POSTHOG_KEY || process.env.VITE_POSTHOG_KEY, env.VITE_POSTHOG_REGION || process.env.VITE_POSTHOG_REGION)}\n</head>`),
+    }],
     build: {
       target: 'es2022',
       rollupOptions: {
