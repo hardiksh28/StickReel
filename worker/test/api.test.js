@@ -189,20 +189,15 @@ test('/api/tts: used-up free quota returns 429 {quota} and later calls skip the 
   } finally { globalThis.fetch = realFetch; }
 });
 
-test('/api/visuals: exact brand logo first, only free-licensed Commons files, credits when required', async () => {
-  const realFetch = globalThis.fetch;
-  const page = (title, license, artist) => ({ title: `File:${title}`, index: 1, imageinfo: [{ thumburl: `https://upload.wikimedia.org/thumb/900px-${title}`, descriptionurl: `https://commons.wikimedia.org/wiki/File:${title}`, width: 1200, mime: 'image/jpeg', extmetadata: { LicenseShortName: { value: license }, Artist: { value: `<a href="#">${artist}</a>` }, ObjectName: { value: title } } }] });
-  globalThis.fetch = async (url) => { assert.match(String(url), /commons\.wikimedia\.org/); return new Response(JSON.stringify({ query: { pages: { 1: page('Tower.jpg', 'CC BY-SA 4.0', 'Jane Doe'), 2: page('Secret.jpg', 'All rights reserved', 'X'), 3: page('Old.jpg', 'Public domain', 'Y') } } }), { status: 200 }); };
-  try {
-    const logo = await (await call('/api/visuals', { query: 'Anthropic', type: 'logo' }, {}, '3.3.3.1')).json();
-    assert.equal(logo.results[0].title, 'Anthropic');
-    assert.equal(logo.results[0].exact, true);
-    assert.equal(logo.results[0].license, 'CC0');
-    const photo = await (await call('/api/visuals', { query: 'Eiffel Tower', type: 'photo' }, {}, '3.3.3.2')).json();
-    assert.deepEqual(photo.results.map((r) => r.title), ['Tower.jpg', 'Old.jpg']);
-    assert.equal(photo.results[0].credit, 'Jane Doe, CC BY-SA 4.0, via Wikimedia Commons');
-    assert.equal(photo.results[1].credit, 'Public domain, via Wikimedia Commons');
-    const bad = await call('/api/visuals', { query: '<<>>', type: 'photo' }, {}, '3.3.3.3');
-    assert.equal(bad.status, 400);
-  } finally { globalThis.fetch = realFetch; }
+test('/api/visuals: exact brand logo first, near matches flagged, photos left to the browser', async () => {
+  const logo = await (await call('/api/visuals', { query: 'Anthropic', type: 'logo' }, {}, '3.3.3.1')).json();
+  assert.equal(logo.results[0].title, 'Anthropic');
+  assert.equal(logo.results[0].exact, true);
+  assert.equal(logo.results[0].license, 'CC0');
+  const near = await (await call('/api/visuals', { query: 'OpenAI', type: 'logo' }, {}, '3.3.3.4')).json();
+  assert.ok(near.results.every((r) => r.exact === false), 'no exact OpenAI icon, so nothing is marked exact');
+  const photo = await (await call('/api/visuals', { query: 'Eiffel Tower', type: 'photo' }, {}, '3.3.3.2')).json();
+  assert.deepEqual(photo.results, []);
+  const bad = await call('/api/visuals', { query: '<<>>', type: 'photo' }, {}, '3.3.3.3');
+  assert.equal(bad.status, 400);
 });

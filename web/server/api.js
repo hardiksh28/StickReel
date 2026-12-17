@@ -96,17 +96,14 @@ async function handleStoryboard(body, env, cors) {
 }
 
 // ---------------- Scene visuals (free-to-use logos and photos) ----------------
-// Logos come from Simple Icons (CC0 brand icons, bundled index); everything else from Wikimedia Commons,
-// where every file has a free license recorded with it. We never pull from general image search:
+// Logos come from Simple Icons (CC0 brand icons, bundled index); everything else from Wikimedia Commons
+// (searched in the browser, see src/core/commons.js), where every file has a free license recorded with it. We never pull from general image search:
 // those images are mostly copyrighted and would get users' videos taken down.
 const SI_CDN = `https://cdn.jsdelivr.net/npm/simple-icons@${ICONS.version}/icons/`;
 const normName = (x) => String(x).toLowerCase().replace(/[^a-z0-9]+/g, '');
 const ICON_BY_NAME = new Map();
 for (const [title, slug, hex] of ICONS.icons) { ICON_BY_NAME.set(normName(title), { title, slug, hex }); if (!ICON_BY_NAME.has(slug)) ICON_BY_NAME.set(slug, { title, slug, hex }); }
 const visualCache = new Map(); // query -> { at, results }
-const FREE_LICENSE = /^(public domain|pd\b|pdm|cc0|cc[- ]by(-sa)?[- ]?\d|cc[- ]by(-sa)?$|attribution)/i;
-const stripHtml = (x) => String(x || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
-
 function logoMatches(query) {
   const q = normName(query);
   if (!q) return [];
@@ -117,30 +114,6 @@ function logoMatches(query) {
     license: 'CC0', credit: `${i.title} logo via Simple Icons`, source: 'https://simpleicons.org' }));
 }
 
-async function commonsSearch(query, logo) {
-  const q = `${query}${logo ? ' logo' : ''} filetype:${logo ? 'drawing|bitmap' : 'bitmap'}`;
-  const api = `https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=12&gsrsearch=${encodeURIComponent(q)}&prop=imageinfo&iiprop=url|extmetadata|size|mime&iiurlwidth=900`;
-  const r = await timedFetch(api, { headers: { 'User-Agent': 'StickReel/1.0 (https://stick-reel-khaki.vercel.app)' } }, 8000);
-  const data = await r.json();
-  const pages = Object.values(data?.query?.pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0));
-  const out = [];
-  for (const p of pages) {
-    const ii = p.imageinfo?.[0]; const m = ii?.extmetadata || {};
-    const license = stripHtml(m.LicenseShortName?.value);
-    if (!ii?.thumburl || !FREE_LICENSE.test(license)) continue;
-    if (!/^image\/(png|jpeg|svg\+xml|webp)$/.test(ii.mime || '')) continue;
-    if ((ii.width || 0) < 200 && ii.mime !== 'image/svg+xml') continue;
-    const artist = stripHtml(m.Artist?.value).slice(0, 80);
-    const needsCredit = !/^(public domain|pd\b|pdm|cc0)/i.test(license);
-    out.push({ kind: logo ? 'logo' : 'photo', title: stripHtml(m.ObjectName?.value || p.title.replace(/^File:/, '')).slice(0, 80),
-      url: ii.thumburl, thumb: ii.thumburl.replace(/\/\d+px-/, '/320px-'), license,
-      credit: needsCredit ? `${artist || 'Unknown author'}, ${license}, via Wikimedia Commons` : `${license}, via Wikimedia Commons`,
-      source: ii.descriptionurl || 'https://commons.wikimedia.org' });
-    if (out.length >= 8) break;
-  }
-  return out;
-}
-
 async function handleVisuals(body, env, cors) {
   const type = body.type === 'photo' ? 'photo' : 'logo';
   const query = clip(String(body.query || ''), 60).replace(/[^\p{L}\p{N} .&+'-]/gu, '').trim();
@@ -148,10 +121,9 @@ async function handleVisuals(body, env, cors) {
   const key = `${type}:${query.toLowerCase()}`;
   const hit = visualCache.get(key);
   if (hit && Date.now() - hit.at < 6 * 3600e3) return json({ results: hit.results, cached: true }, 200, cors);
-  let results = type === 'logo' ? logoMatches(query) : [];
-  try { if (results.length < 6) results = results.concat(await commonsSearch(query, type === 'logo')); }
-  catch (e) { console.warn('[visuals] commons failed:', e.message); }
-  results = results.slice(0, 8);
+  // Brand logos only. Photos and other logos are searched on Wikimedia Commons from the visitor's browser
+  // (src/core/commons.js): Commons limits shared server addresses, but not individual visitors.
+  const results = type === 'logo' ? logoMatches(query) : [];
   if (visualCache.size > 500) visualCache.clear();
   visualCache.set(key, { at: Date.now(), results });
   return json({ results }, 200, cors);

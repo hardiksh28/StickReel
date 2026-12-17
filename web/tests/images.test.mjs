@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { analyzeAlpha } from '../src/core/images.js';
 import { normalizeScene } from '../src/core/schema.js';
 import { imageLayout, resolveStyle } from '../src/render/images.js';
+import { parseCommons } from '../src/core/commons.js';
+import { pickAuto } from '../src/core/visuals.js';
 
 test('transparent cut-outs are detected and trimmed to their content', () => {
   const w = 20, h = 10, d = new Uint8ClampedArray(w * h * 4);
@@ -31,4 +33,20 @@ test('image boxes stay inside the frame for every shape', () => {
       assert.ok(box.cy - box.maxH / 2 >= H * 0.25 && box.cy + box.maxH / 2 <= H * 0.85, `y fits ${W}x${H} duo=${duo}`);
     }
   }
+});
+
+test('Commons results: only free licenses, credit only when the license asks for it', () => {
+  const page = (i, title, license, artist, mime = 'image/jpeg') => ({ title: `File:${title}`, index: i, imageinfo: [{ thumburl: `https://upload.wikimedia.org/a/900px-${title}`, descriptionurl: `https://commons.wikimedia.org/wiki/File:${title}`, width: 1200, mime, extmetadata: { LicenseShortName: { value: license }, Artist: { value: `<a href="#">${artist}</a>` }, ObjectName: { value: title } } }] });
+  const r = parseCommons({ query: { pages: { a: page(1, 'Tower.jpg', 'CC BY-SA 4.0', 'Jane Doe'), b: page(2, 'Secret.jpg', 'All rights reserved', 'X'), c: page(3, 'Old.jpg', 'Public domain', 'Y'), d: page(4, 'Anim.gif', 'CC0', 'Z', 'image/gif') } } }, false);
+  assert.deepEqual(r.map((x) => x.title), ['Tower.jpg', 'Old.jpg']);
+  assert.equal(r[0].credit, 'Jane Doe, CC BY-SA 4.0, via Wikimedia Commons');
+  assert.equal(r[1].credit, 'Public domain, via Wikimedia Commons');
+  assert.match(r[0].thumb, /320px-/);
+});
+
+test('automatic logo picks never take a near-miss brand', () => {
+  const v = { type: 'logo', query: 'OpenAI' };
+  assert.equal(pickAuto([{ title: 'OpenAI Gym', exact: false }], v), null);
+  assert.equal(pickAuto([{ title: 'OpenAI Gym', exact: false }, { title: 'OpenAI Logo 2015.svg' }], v).title, 'OpenAI Logo 2015.svg');
+  assert.equal(pickAuto([{ title: 'Anthropic', exact: true }], { type: 'logo', query: 'Anthropic' }).title, 'Anthropic');
 });

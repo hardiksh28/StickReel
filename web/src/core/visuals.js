@@ -2,12 +2,19 @@
 // found through /api/visuals. The AI marks scenes that should show one; autoVisuals() fills them in.
 import { addImage } from './images.js';
 import { normalizeScene } from './schema.js';
+import { searchCommons } from './commons.js';
 
+/** Brand logos from our server (Simple Icons), then free-licensed files from Wikimedia Commons. */
 export async function searchVisuals(query, type = 'photo') {
-  const res = await fetch('/api/visuals', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, type }) });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Image search failed (HTTP ${res.status})`);
-  return Array.isArray(data.results) ? data.results : [];
+  const logo = type === 'logo';
+  const [icons, commons] = await Promise.all([
+    logo ? fetch('/api/visuals', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, type }) })
+      .then((r) => r.json()).then((d) => (Array.isArray(d.results) ? d.results : [])).catch(() => []) : [],
+    searchCommons(query, logo).catch((e) => { console.warn('[visuals] commons:', e.message); return []; }),
+  ]);
+  const results = [...icons, ...commons].slice(0, 10);
+  if (!results.length && !navigator.onLine) throw new Error('You look offline. Connect to search for images.');
+  return results;
 }
 
 /** Turn a brand SVG into a large transparent PNG in its brand colour; fetch photos as they are. */
@@ -37,7 +44,9 @@ export async function applyVisual(r) {
 /** The result we trust enough to add without asking: an exact brand logo, or a result that names the thing. */
 export function pickAuto(results, visual) {
   const q = visual.query.toLowerCase();
-  if (visual.type === 'logo') return results.find((r) => r.exact) || results.find((r) => r.title.toLowerCase().includes(q)) || null;
+  if (visual.type === 'logo') {
+    return results.find((r) => r.exact) || results.find((r) => !('exact' in r) && r.title.toLowerCase().includes(q) && /logo|wordmark|symbol|icon/i.test(r.title)) || null;
+  }
   return results.find((r) => q.split(/\s+/).some((w) => w.length > 2 && r.title.toLowerCase().includes(w))) || results[0] || null;
 }
 

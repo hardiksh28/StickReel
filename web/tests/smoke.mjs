@@ -151,12 +151,8 @@ try {
       { narration: 'Anthropic shipped something new.', onScreenText: 'Anthropic', visual: { type: 'logo', query: 'Anthropic' } },
       { narration: 'Paris is beautiful.', onScreenText: 'Paris', visual: { type: 'photo', query: 'Eiffel Tower' } },
       { narration: 'Follow for more.', onScreenText: 'Follow' }] } } }));
-    await p6.route('**/api/visuals', async (r) => {
-      const { type } = JSON.parse(r.request().postData());
-      r.fulfill({ json: { results: type === 'logo'
-        ? [{ kind: 'logo', exact: true, title: 'Anthropic', url: 'https://cdn.jsdelivr.net/npm/simple-icons@16.41.0/icons/anthropic.svg', thumb: 'https://cdn.jsdelivr.net/npm/simple-icons@16.41.0/icons/anthropic.svg', color: '#191919', license: 'CC0', credit: 'Anthropic logo via Simple Icons', source: 'https://simpleicons.org' }]
-        : [{ kind: 'photo', title: 'Eiffel Tower at night', url: 'https://upload.wikimedia.org/x/eiffel.jpg', thumb: 'https://upload.wikimedia.org/x/eiffel.jpg', license: 'CC BY-SA 4.0', credit: 'Jane Doe, CC BY-SA 4.0, via Wikimedia Commons', source: 'https://commons.wikimedia.org/wiki/File:Eiffel.jpg' }] } });
-    });
+    await p6.route('**/api/visuals', (r) => r.fulfill({ json: { results: [{ kind: 'logo', exact: true, title: 'Anthropic', url: 'https://cdn.jsdelivr.net/npm/simple-icons@16.41.0/icons/anthropic.svg', thumb: 'https://cdn.jsdelivr.net/npm/simple-icons@16.41.0/icons/anthropic.svg', color: '#191919', license: 'CC0', credit: 'Anthropic logo via Simple Icons', source: 'https://simpleicons.org' }] } }));
+    await p6.route('https://commons.wikimedia.org/**', (r) => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { query: { pages: { 1: { title: 'File:Eiffel Tower at night.jpg', index: 1, imageinfo: [{ thumburl: 'https://upload.wikimedia.org/x/900px-eiffel.jpg', descriptionurl: 'https://commons.wikimedia.org/wiki/File:Eiffel.jpg', width: 1200, mime: 'image/jpeg', extmetadata: { LicenseShortName: { value: 'CC BY-SA 4.0' }, Artist: { value: 'Jane Doe' }, ObjectName: { value: 'Eiffel Tower at night' } } }] } } } } }));
     await p6.route('https://cdn.jsdelivr.net/**', (r) => r.fulfill({ body: svg, contentType: 'image/svg+xml', headers: { 'access-control-allow-origin': '*' } }));
     await p6.route('https://upload.wikimedia.org/**', (r) => r.fulfill({ body: readFileSync(fx + 'screen.jpg'), contentType: 'image/jpeg', headers: { 'access-control-allow-origin': '*' } }));
     await p6.goto(`${BASE}/app.html`);
