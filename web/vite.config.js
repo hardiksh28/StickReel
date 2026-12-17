@@ -42,7 +42,7 @@ function localApi(env) {
 }
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, __dirname, ''); // all vars from .env.local, not only VITE_*
+  const env = loadEnv(mode, import.meta.dirname, ''); // all vars from .env.local, not only VITE_*
   const keys = Object.fromEntries(
     ['GEMINI_API_KEY', 'GROQ_API_KEY', 'OPENROUTER_API_KEY', 'GEMINI_MODEL', 'GROQ_MODEL', 'OPENROUTER_MODEL', 'PROVIDERS']
       .filter((k) => env[k]).map((k) => [k, env[k]]),
@@ -57,7 +57,7 @@ export default defineConfig(({ mode }) => {
     build: {
       target: 'es2022',
       rollupOptions: {
-        input: { main: resolve(__dirname, 'index.html'), app: resolve(__dirname, 'app.html'), pricing: resolve(__dirname, 'pricing.html'), watch: resolve(__dirname, 'watch.html') },
+        input: { main: resolve(import.meta.dirname, 'index.html'), app: resolve(import.meta.dirname, 'app.html'), pricing: resolve(import.meta.dirname, 'pricing.html'), watch: resolve(import.meta.dirname, 'watch.html') },
       },
     },
     worker: { format: 'es' },
