@@ -15,6 +15,7 @@
   - On-device English: Maya, Bella, Ethan, Jake, Emma, George. Free, private, offline after the first download.
   - Online (Gemini 3.8 Flash TTS): Ananya, Meera, Priya, Isha, Kavya, Sunita, Arjun, Rohan, Vikram, Kabir, Aditya, Raghav. They speak Hindi, English and 100+ languages. The whole script is recorded in one take for consistent tone, split at the pauses, and checked for skipped lines.
   - Every voice is trimmed, EQ'd and compressed, and the music ducks under speech.
+- **Scene images:** add a PNG, JPG or WebP to any scene. Transparent PNGs become die-cut stickers, wide screenshots get a browser window, tall ones a phone frame, and photos a card styled for each theme. The narrator moves aside and points at it. Images stay on your device.
 - **Captions:** word-by-word, bottom or middle, three sizes. A progress bar, procedural music and sound effects are mixed in.
 - **Export:**
   - MP4 at 1080p or 720p, in 9:16, 16:9 or 1:1, made on the user's device.

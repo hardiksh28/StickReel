@@ -12,7 +12,7 @@ export async function encodeProject(p) {
     v: 1, title: p.title, topic: p.topic, theme: p.theme, aspect: p.aspect, language: p.language,
     voice: p.voice?.startsWith('gm_') || p.voice === 'upload' ? 'none' : p.voice,
     music: p.music, captions: p.captions, captionPosition: p.captionPosition, captionSize: p.captionSize, progress: p.progress, endCard: p.endCard, cast: p.cast,
-    scenes: p.scenes.map(({ id, vo, ...rest }) => rest),
+    scenes: p.scenes.map(({ id, vo, image, ...rest }) => rest),
   };
   const bytes = new TextEncoder().encode(JSON.stringify(lean));
   return toB64u(await pipe(bytes, new CompressionStream('deflate-raw')));

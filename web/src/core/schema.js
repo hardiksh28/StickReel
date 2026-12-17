@@ -74,6 +74,21 @@ export function normalizeScene(s = {}, i = 0) {
     ...(normalizeVO(s.vo) ? { vo: normalizeVO(s.vo) } : {}),
     ...(normalizeInteractive(s.interactive) ? { interactive: normalizeInteractive(s.interactive) } : {}),
     bubble: str(s.bubble, 60),
+    ...(normalizeImage(s.image) ? { image: normalizeImage(s.image) } : {}),
+  };
+}
+
+export const IMAGE_STYLES = ['auto', 'sticker', 'card', 'screen', 'phone'];
+/** A user image shown in a scene. The pixels live in IndexedDB under `id`; this is only the reference. */
+function normalizeImage(im) {
+  if (!im || typeof im.id !== 'string' || !/^img_[\w-]{4,60}$/.test(im.id)) return null;
+  return {
+    id: im.id,
+    name: str(im.name, 80),
+    w: Math.max(1, Math.round(num(im.w) || 1)),
+    h: Math.max(1, Math.round(num(im.h) || 1)),
+    alpha: im.alpha === true,
+    style: pick(im.style, IMAGE_STYLES, 'auto'),
   };
 }
 

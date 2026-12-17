@@ -1,5 +1,7 @@
 import '@fontsource/kalam/700.css';
 import { track } from './core/track.js';
+import { addImage, ensureImages } from './core/images.js';
+import { getImageEntry, resolveStyle } from './render/images.js';
 import '@fontsource/atkinson-hyperlegible/400.css';
 import '@fontsource/atkinson-hyperlegible/700.css';
 import './styles/base.css';
@@ -100,6 +102,7 @@ function render() {
   markSaved(state.project ? 'Saved on this device' : '');
   const main = $('#main');
   main.replaceChildren(state.step === 'idea' ? ideaView() : state.step === 'script' ? scriptView() : previewView());
+  if (state.project) ensureImages(state.project).then((n) => { if (n && state.step !== 'idea') render(); });
   main.focus({ preventScroll: true });
 }
 
@@ -316,6 +319,37 @@ function voiceoverPanel(p) {
 }
 
 // ---------------------------------------------------------------- interactive scene editor
+// ---------------------------------------------------------------- scene images
+const STYLE_LABELS = { auto: 'Auto', sticker: 'Sticker (cut-out)', card: 'Framed card', screen: 'Browser window', phone: 'Phone screen' };
+async function attachImage(file, update) {
+  try {
+    const meta = await addImage(file);
+    update({ image: meta }); invalidate(); render();
+    track('image_added', { alpha: meta.alpha, style: resolveStyle(meta) });
+    toast(meta.alpha ? 'Added as a sticker. The narrator now points at it.' : 'Image added. The narrator now points at it.', 'ok');
+  } catch (e) { toast(e.message, 'error', 6000); }
+}
+function imageEditor(s, i, update) {
+  const input = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', class: 'sr-only', id: `img-${s.id}` });
+  input.addEventListener('change', () => attachImage(input.files?.[0], update));
+  if (!s.image) {
+    return h('div', { class: 'image-row' }, input,
+      h('label', { class: 'btn quiet sm', for: `img-${s.id}` }, '+ Image'),
+      h('span', { class: 'tiny muted' }, 'Show a logo, product, screenshot or photo. Transparent PNGs become stickers. You can also drop an image on this card.'));
+  }
+  const entry = getImageEntry(s.image.id);
+  const prev = h('canvas', { class: 'image-thumb', width: 56, height: 56, 'aria-hidden': 'true' });
+  if (entry) { const c = prev.getContext('2d'); const k = Math.min(56 / entry.w, 56 / entry.h); c.drawImage(entry.img, (56 - entry.w * k) / 2, (56 - entry.h * k) / 2, entry.w * k, entry.h * k); }
+  const shown = resolveStyle(s.image, entry);
+  return h('div', { class: 'image-row has-image' }, input, prev,
+    h('div', { class: 'image-meta' },
+      h('strong', { class: 'small' }, s.image.name || 'Image'),
+      h('span', { class: 'tiny muted' }, s.interactive ? 'Hidden while the quiz cards are on screen.' : s.image.style === 'auto' ? `Shown as: ${STYLE_LABELS[shown]}` : 'The narrator points at it.')),
+    sel('Image style', s.image.style, Object.keys(STYLE_LABELS), (v) => { update({ image: { ...s.image, style: v } }); render(); }, (o) => STYLE_LABELS[o]),
+    h('label', { class: 'btn quiet sm', for: `img-${s.id}` }, 'Replace'),
+    h('button', { class: 'btn quiet sm danger', onclick: () => { update({ image: null }); invalidate(); render(); } }, 'Remove'));
+}
+
 function interactiveEditor(s, update) {
   const it = s.interactive || { kind: 'none', question: '', options: ['', '', '', ''], answer: 0, seconds: 5 };
   const opts = [...it.options, '', '', '', ''].slice(0, 4);
@@ -400,7 +434,10 @@ function scriptView() {
     const note = h('input', { placeholder: 'Note for the AI, e.g. "funnier" or "add a phone"', 'aria-label': `Rewrite note for scene ${i + 1}` });
     const tag = i === 0 ? 'Hook' : i === p.scenes.length - 1 ? 'Ending' : `Scene ${i + 1}`;
 
-    return h('article', { class: 'scene-card' },
+    const card = h('article', { class: 'scene-card',
+      ondragover: (e) => { if ([...(e.dataTransfer?.items || [])].some((it) => it.type.startsWith('image/'))) { e.preventDefault(); card.classList.add('img-over'); } },
+      ondragleave: () => card.classList.remove('img-over'),
+      ondrop: (e) => { const f = [...(e.dataTransfer?.files || [])].find((x) => x.type.startsWith('image/')); card.classList.remove('img-over'); if (f) { e.preventDefault(); attachImage(f, update); } } },
       h('div', { class: 'scene-thumb' }, thumb, h('span', { class: 'scene-tag' }, tag)),
       h('div', { class: 'scene-body' },
         h('label', { class: 'sr-only', for: `nar-${s.id}` }, `Narration for ${tag}`),
@@ -415,6 +452,7 @@ function scriptView() {
           sel('Prop', s.prop, PROPS, (v) => update({ prop: v }), (o) => (o === 'none' ? 'No prop' : titleCase(o))),
           sel('Camera', s.camera, CAMERAS, (v) => update({ camera: v })),
           sel('Sound', s.sfx, SFX, (v) => update({ sfx: v }), (o) => (o === 'none' ? 'Silent' : titleCase(o)))),
+        imageEditor(s, i, update),
         interactiveEditor(s, update),
         vo && s.vo ? h('p', { class: 'tiny muted' }, `Timed to your voiceover: ${fmtTime(s.vo.start)}–${fmtTime(s.vo.end)}. Editing the line changes the captions only.`) : null,
         h('div', { class: 'scene-actions' },
@@ -429,10 +467,11 @@ function scriptView() {
           vo ? null : note,
           vo ? null : h('button', { class: 'btn sm', onclick: async (e) => {
             const b = e.currentTarget; b.disabled = true; b.textContent = 'Rewriting…';
-            try { p.scenes[i] = await regenerateScene(p, i, note.value || 'make it better'); touch(); render(); toast(`${tag} rewritten`, 'ok'); }
+            try { const keepImage = p.scenes[i].image; p.scenes[i] = await regenerateScene(p, i, note.value || 'make it better'); if (keepImage) p.scenes[i] = normalizeScene({ ...p.scenes[i], image: keepImage }, i); touch(); render(); toast(`${tag} rewritten`, 'ok'); }
             catch (err) { toast(`The AI couldn't rewrite this scene right now (${err.message}). Edit it by hand or try again in a minute.`, 'error', 7000); b.disabled = false; b.textContent = 'Rewrite with AI'; }
           } }, 'Rewrite with AI'))),
     );
+    return card;
   });
 
   const set = (patch) => { Object.assign(p, normalizeProject({ ...p, ...patch })); touch(); render(); };
@@ -548,6 +587,7 @@ function previewView() {
     abort = new AbortController();
     exportBtn.textContent = 'Cancel'; result.replaceChildren(); pause();
     try {
+      await ensureImages(p);
       const tl = await ensureVoicedTimeline((m) => { exportStatus.textContent = m; });
       const started = performance.now();
       const res = await exportVideo(withPass(p), tl, { signal: abort.signal, onProgress: (f, msg) => {

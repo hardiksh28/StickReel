@@ -6,6 +6,7 @@ import { drawProp } from './props.js';
 import { sceneAt } from '../core/timeline.js';
 import { ASPECTS } from '../core/schema.js';
 import { chunkWords } from '../core/captions.js';
+import { drawSceneImage, imageLayout, hasImage } from './images.js';
 
 const FONT = 'Kalam, "Comic Sans MS", "Noto Sans Devanagari", sans-serif';
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -138,17 +139,21 @@ export function renderFrame(ctx, project, timeline, t, opts = {}) {
   // characters (slightly smaller and further apart when two share the frame)
   const duo = s.characters.length > 1;
   const quiz = !!s.interactive;
-  const kChar = quiz ? L.k * 0.6 : duo ? L.k * 0.86 : L.k;
-  const sideX = quiz ? quizCharX(L, duo) : duo ? { left: L.W * (L.vertical ? 0.26 : 0.3), center: L.W * 0.5, right: L.W * (L.vertical ? 0.74 : 0.7) } : L.sideX;
+  const img = sceneImage(s);
+  const IL = img ? imageLayout(L, duo) : null;
+  const kChar = quiz ? L.k * 0.6 : (duo ? L.k * 0.86 : L.k) * (IL ? IL.kMul : 1);
+  const sideX = sceneSideX(L, s);
+  // A user image sits behind the presenter, who turns to point at it.
+  if (img) drawSceneImage(ctx, img, IL.box, { local, dur, t, theme, accent, unit: L.W / 1080 });
   let mainPts = null;
   const inks = [theme.ink, theme.secondInk(hue)];
   const mouth = isSpeaking(seg, t);
   s.characters.forEach((c, i) => {
-    let p = getPose(c.pose, local);
+    let p = getPose(img && i === 0 && (c.pose === 'talk' || c.pose === 'idle') ? 'point' : c.pose, local);
     // blend from the previous scene's matching character for smooth motion
     const pc = prev?.scene.characters[i];
     if (pc && local < 0.35) p = blendPose(getPose(pc.pose, t - prev.start), p, easeInOut(local / 0.35));
-    const prevX = pc ? L.sideX[pc.side] : sideX[c.side];
+    const prevX = pc ? sceneSideX(L, prev.scene)[pc.side] : sideX[c.side];
     const x = local < 0.45 ? prevX + (sideX[c.side] - prevX) * easeInOut(local / 0.45) : sideX[c.side];
     const pts = drawStickman(ctx, {
       x, groundY: L.groundY, scale: kChar, pose: p, expression: c.expression,
@@ -159,7 +164,7 @@ export function renderFrame(ctx, project, timeline, t, opts = {}) {
   });
 
   // prop floats beside the main character, pops in (hidden while answer cards are up)
-  if (s.prop !== 'none' && !quiz) {
+  if (s.prop !== 'none' && !quiz && !img) {
     const main = s.characters[0];
     const side = main.side === 'right' ? -1 : 1;
     const baseX = s.characters.length > 1 ? L.W / 2 : L.sideX[main.side] + side * L.W * 0.25;
@@ -192,6 +197,22 @@ export function renderFrame(ctx, project, timeline, t, opts = {}) {
 
   if (project.watermark) drawWatermark(ctx, t, L);
   ctx.restore();
+}
+
+/** The scene's image, if it can be drawn (quiz scenes keep the frame for the answer cards). */
+function sceneImage(s) {
+  return s.image && !s.interactive && hasImage(s.image.id) ? s.image : null;
+}
+
+/** Where each character stands in a scene: quiz, image and duo scenes move them aside. */
+function sceneSideX(L, s) {
+  const duo = s.characters.length > 1;
+  if (s.interactive) return quizCharX(L, duo);
+  if (sceneImage(s)) {
+    const IL = imageLayout(L, duo);
+    return duo ? IL.sideX : { left: IL.charX, center: IL.charX, right: IL.charX };
+  }
+  return duo ? { left: L.W * (L.vertical ? 0.26 : 0.3), center: L.W * 0.5, right: L.W * (L.vertical ? 0.74 : 0.7) } : L.sideX;
 }
 
 export async function ensureFonts() {

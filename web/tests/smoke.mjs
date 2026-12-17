@@ -119,6 +119,28 @@ try {
     await p4.close();
   });
 
+  await step('scene images: upload a PNG and a screenshot, keep them after reload, use them in the video', async () => {
+    const p5 = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    p5.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    const d = Buffer.from(JSON.stringify({ title: 'Image test', topic: 'Image test', lang: 'en', format: 'explainer', lines: ['This is our logo.', 'Here is the website.'] })).toString('base64url');
+    await p5.goto(`${BASE}/app.html#script=${d}`);
+    await p5.waitForSelector('.scene-card');
+    const fx = new URL('./fixtures/', import.meta.url).pathname;
+    await p5.locator('.scene-card').nth(0).locator('input[type=file]').setInputFiles(fx + 'logo.png');
+    await p5.waitForSelector('.scene-card >> nth=0 >> .image-row.has-image');
+    await p5.locator('.scene-card').nth(1).locator('input[type=file]').setInputFiles(fx + 'screen.jpg');
+    await p5.waitForSelector('.scene-card >> nth=1 >> .image-row.has-image');
+    const shown = await p5.locator('.image-meta .tiny').allInnerTexts();
+    assert.match(shown[0], /Sticker/); assert.match(shown[1], /Browser window/);
+    const metas = await p5.evaluate(() => window.__stickreel.state.project.scenes.map((s) => s.image && { alpha: s.image.alpha, w: s.image.w }));
+    assert.equal(metas[0].alpha, true); assert.equal(metas[1].alpha, false);
+    await p5.waitForTimeout(600);
+    await p5.reload(); await p5.click('#open-library'); await p5.locator('.lib-open').first().click();
+    await p5.waitForSelector('.image-row.has-image');
+    assert.equal(await p5.locator('.image-row.has-image').count(), 2);
+    await p5.close();
+  });
+
   await step('pricing: pass activates after a (mocked) successful payment', async () => {
     const ctx = await browser.newContext();
     const exp = Date.now() + 5 * 864e5;
