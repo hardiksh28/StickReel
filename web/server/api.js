@@ -3,6 +3,7 @@
 //   2) turns topics into scene-by-scene stickman scripts via a chain of FREE LLM tiers.
 // Provider order is configurable; any provider without a key is skipped.
 import { POSES, EXPRESSIONS, PROPS, CAMERAS, SFX } from '../src/core/schema.js';
+import ICONS from './simple-icons.js';
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
 const json = (data, status = 200, extra = {}) => new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, ...extra } });
@@ -20,10 +21,12 @@ export default {
 
       const ip = request.headers.get('cf-connecting-ip') || (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'anon';
       const isTTS = url.pathname === '/api/tts';
-      if (!(await allow(isTTS ? `tts:${ip}` : ip, env, isTTS ? 40 : 8))) return json({ error: 'Too many requests. Wait a minute and try again.' }, 429, cors);
+      const isVisuals = url.pathname === '/api/visuals';
+      if (!(await allow(isTTS ? `tts:${ip}` : isVisuals ? `vis:${ip}` : ip, env, isTTS ? 40 : isVisuals ? 40 : 8))) return json({ error: 'Too many requests. Wait a minute and try again.' }, 429, cors);
       const body = await request.json().catch(() => ({}));
       if (env.TURNSTILE_SECRET && !(await verifyTurnstile(body.turnstileToken, ip, env))) return json({ error: 'Bot check failed' }, 403, cors);
 
+      if (url.pathname === '/api/visuals') return await handleVisuals(body, env, cors);
       if (url.pathname === '/api/script') return await handleScript(body, env, ctx, cors);
       if (url.pathname === '/api/scene') return await handleScene(body, env, cors);
       if (isTTS) return await handleTTS(body, env, cors);
@@ -85,11 +88,73 @@ async function handleStoryboard(body, env, cors) {
   const language = body.language === 'hi' ? 'hi' : 'en';
   const lines = (Array.isArray(body.scenes) ? body.scenes : []).slice(0, 40).map((x) => String(x?.narration || '').slice(0, 400));
   if (!lines.length) return json({ error: 'No lines to storyboard' }, 400, cors);
-  const prompt = `These are the narration lines of a stickman video, in order. The words are final; do NOT change them.\n${lines.map((l, i) => `${i + 1}. ${l}`).join('\n')}\n\nFor EACH line return a scene object with onScreenText, characters, prop, camera and sfx (no narration field). Return JSON: {"title": string, "scenes": [ ...exactly ${lines.length} objects in the same order... ]}`;
+  const prompt = `These are the narration lines of a stickman video, in order. The words are final; do NOT change them.\n${lines.map((l, i) => `${i + 1}. ${l}`).join('\n')}\n\nFor EACH line return a scene object with onScreenText, characters, prop, camera, sfx and an optional visual (no narration field). Return JSON: {"title": string, "scenes": [ ...exactly ${lines.length} objects in the same order... ]}`;
   const { data, provider } = await complete(env, systemPrompt(language), prompt);
   const visuals = Array.isArray(data?.scenes) ? data.scenes : [];
   const scenes = lines.map((narration, i) => ({ ...sanitizeScene({ ...(visuals[i] || {}), narration }), narration }));
   return json({ title: clip(data?.title, 80), scenes, provider }, 200, cors);
+}
+
+// ---------------- Scene visuals (free-to-use logos and photos) ----------------
+// Logos come from Simple Icons (CC0 brand icons, bundled index); everything else from Wikimedia Commons,
+// where every file has a free license recorded with it. We never pull from general image search:
+// those images are mostly copyrighted and would get users' videos taken down.
+const SI_CDN = `https://cdn.jsdelivr.net/npm/simple-icons@${ICONS.version}/icons/`;
+const normName = (x) => String(x).toLowerCase().replace(/[^a-z0-9]+/g, '');
+const ICON_BY_NAME = new Map();
+for (const [title, slug, hex] of ICONS.icons) { ICON_BY_NAME.set(normName(title), { title, slug, hex }); if (!ICON_BY_NAME.has(slug)) ICON_BY_NAME.set(slug, { title, slug, hex }); }
+const visualCache = new Map(); // query -> { at, results }
+const FREE_LICENSE = /^(public domain|pd\b|pdm|cc0|cc[- ]by(-sa)?[- ]?\d|cc[- ]by(-sa)?$|attribution)/i;
+const stripHtml = (x) => String(x || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+
+function logoMatches(query) {
+  const q = normName(query);
+  if (!q) return [];
+  const exact = ICON_BY_NAME.get(q);
+  const out = exact ? [exact] : [];
+  if (out.length < 3) for (const [k, v] of ICON_BY_NAME) { if (out.length >= 3) break; if (k !== q && k.startsWith(q) && !out.includes(v)) out.push(v); }
+  return out.map((i) => ({ kind: 'logo', exact: i === exact, title: i.title, url: `${SI_CDN}${i.slug}.svg`, thumb: `${SI_CDN}${i.slug}.svg`, color: `#${i.hex}`,
+    license: 'CC0', credit: `${i.title} logo via Simple Icons`, source: 'https://simpleicons.org' }));
+}
+
+async function commonsSearch(query, logo) {
+  const q = `${query}${logo ? ' logo' : ''} filetype:${logo ? 'drawing|bitmap' : 'bitmap'}`;
+  const api = `https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=12&gsrsearch=${encodeURIComponent(q)}&prop=imageinfo&iiprop=url|extmetadata|size|mime&iiurlwidth=900`;
+  const r = await timedFetch(api, { headers: { 'User-Agent': 'StickReel/1.0 (https://stick-reel-khaki.vercel.app)' } }, 8000);
+  const data = await r.json();
+  const pages = Object.values(data?.query?.pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0));
+  const out = [];
+  for (const p of pages) {
+    const ii = p.imageinfo?.[0]; const m = ii?.extmetadata || {};
+    const license = stripHtml(m.LicenseShortName?.value);
+    if (!ii?.thumburl || !FREE_LICENSE.test(license)) continue;
+    if (!/^image\/(png|jpeg|svg\+xml|webp)$/.test(ii.mime || '')) continue;
+    if ((ii.width || 0) < 200 && ii.mime !== 'image/svg+xml') continue;
+    const artist = stripHtml(m.Artist?.value).slice(0, 80);
+    const needsCredit = !/^(public domain|pd\b|pdm|cc0)/i.test(license);
+    out.push({ kind: logo ? 'logo' : 'photo', title: stripHtml(m.ObjectName?.value || p.title.replace(/^File:/, '')).slice(0, 80),
+      url: ii.thumburl, thumb: ii.thumburl.replace(/\/\d+px-/, '/320px-'), license,
+      credit: needsCredit ? `${artist || 'Unknown author'}, ${license}, via Wikimedia Commons` : `${license}, via Wikimedia Commons`,
+      source: ii.descriptionurl || 'https://commons.wikimedia.org' });
+    if (out.length >= 8) break;
+  }
+  return out;
+}
+
+async function handleVisuals(body, env, cors) {
+  const type = body.type === 'photo' ? 'photo' : 'logo';
+  const query = clip(String(body.query || ''), 60).replace(/[^\p{L}\p{N} .&+'-]/gu, '').trim();
+  if (!query) return json({ error: 'Type what to look for.' }, 400, cors);
+  const key = `${type}:${query.toLowerCase()}`;
+  const hit = visualCache.get(key);
+  if (hit && Date.now() - hit.at < 6 * 3600e3) return json({ results: hit.results, cached: true }, 200, cors);
+  let results = type === 'logo' ? logoMatches(query) : [];
+  try { if (results.length < 6) results = results.concat(await commonsSearch(query, type === 'logo')); }
+  catch (e) { console.warn('[visuals] commons failed:', e.message); }
+  results = results.slice(0, 8);
+  if (visualCache.size > 500) visualCache.clear();
+  visualCache.set(key, { at: Date.now(), results });
+  return json({ results }, 200, cors);
 }
 
 // ---------------- Week Pass (Dodo Payments) ----------------
@@ -275,7 +340,8 @@ Schema:
       "camera": one of ${JSON.stringify(CAMERAS)},
       "sfx": one of ${JSON.stringify(SFX)},
       "bubble": optional speech-bubble text, max 6 words, said by the first character (use in at most 2 scenes),
-      "interactive": optional {"kind": "quiz" | "poll", "question": string (max 60 chars), "options": 2-4 short strings, "answer": index of the correct option (quiz only), "seconds": 5}
+      "interactive": optional {"kind": "quiz" | "poll", "question": string (max 60 chars), "options": 2-4 short strings, "answer": index of the correct option (quiz only), "seconds": 5},
+      "visual": optional {"type": "logo" | "photo", "query": string} — a real image shown next to the stickman
     }
   ]
 }
@@ -286,6 +352,7 @@ Rules:
 - Last scene is the PAYOFF: a satisfying takeaway plus a short call to follow.
 - Pick poses, expressions and props that literally act out the narration. Vary them between scenes.
 - Outside the QUIZ format, add at most one "interactive" (a poll fits A vs B; a quiz fits myth/fact). Never invent quiz facts you are unsure of.
+- Add "visual" when showing the real thing helps: type "logo" when the scene is about a specific company, app or product (query = its exact brand name, e.g. "Anthropic", "Instagram"); type "photo" for a specific real place, animal, object or artwork (query = 1-4 plain words, e.g. "Eiffel Tower", "blue whale"). Never for people. At most half the scenes, never on quiz scenes.
 - Use "shake" only for dramatic moments. Use sfx sparingly (about half the scenes "none").
 - Plain, simple words. No emojis. No hashtags. Never invent statistics; if unsure, stay general.
 - If the topic asks for hateful, sexual, violent-instructional or otherwise harmful content, return exactly {"error":"unsafe"} instead.
@@ -435,7 +502,14 @@ export function sanitizeScene(s = {}) {
     sfx: oneOf(s.sfx, SFX, 'none'),
     ...(s.bubble ? { bubble: clip(s.bubble, 60) } : {}),
     ...(sanitizeInteractive(s.interactive) ? { interactive: sanitizeInteractive(s.interactive) } : {}),
+    ...(sanitizeVisual(s.visual) && !s.interactive ? { visual: sanitizeVisual(s.visual) } : {}),
   };
+}
+
+function sanitizeVisual(v) {
+  if (!v || !['logo', 'photo'].includes(v.type)) return null;
+  const query = clip(String(v.query || ''), 60).replace(/[^\p{L}\p{N} .&+'-]/gu, '').trim();
+  return query ? { type: v.type, query } : null;
 }
 
 function sanitizeInteractive(it) {

@@ -196,3 +196,16 @@ details.interactive summary { cursor: pointer; font-weight: 700; font-size: 14px
 .image-row .mini { margin: 0; }
 .image-row.has-image .mini > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .scene-card.img-over { outline: 3px dashed var(--accent, #1d3fbf); outline-offset: 4px; }
+
+.find-image { margin-top: 8px; border: 1.5px dashed var(--line, #d5dae3); border-radius: 12px; padding: 6px 10px; }
+.find-image summary { cursor: pointer; font-weight: 700; font-size: 14px; color: var(--ink, #1d3fbf); }
+.find-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 8px 0; }
+.find-row > input { flex: 1 1 200px; padding: 7px 10px; font-size: 14px; }
+.find-row .mini { flex: 0 0 140px; }
+.visual-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.visual-pick { display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 6px; border: 1.5px solid var(--line, #d5dae3); border-radius: 10px; background: #fff; cursor: pointer; text-align: left; }
+.visual-pick:hover, .visual-pick:focus-visible { border-color: var(--accent, #1d3fbf); }
+.visual-pick img { width: 100%; height: 76px; object-fit: contain; background: repeating-conic-gradient(#eef0f4 0 25%, #fff 0 50%) 0 0 / 12px 12px; border-radius: 6px; }
+.visual-pick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.visual-pick.busy { opacity: 0.5; }
+.credits-box textarea { width: 100%; font-size: 13px; }

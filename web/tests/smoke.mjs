@@ -141,6 +141,44 @@ try {
     await p5.close();
   });
 
+  await step('AI-suggested visuals: logo and photo are found, added and credited (mocked)', async () => {
+    const p6 = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    p6.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    const { readFileSync } = await import('node:fs');
+    const fx = new URL('./fixtures/', import.meta.url).pathname;
+    const svg = '<svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M2 2h20v20H2z"/></svg>';
+    await p6.route('**/api/script', (r) => r.fulfill({ json: { provider: 'mock', project: { title: 'AI news', scenes: [
+      { narration: 'Anthropic shipped something new.', onScreenText: 'Anthropic', visual: { type: 'logo', query: 'Anthropic' } },
+      { narration: 'Paris is beautiful.', onScreenText: 'Paris', visual: { type: 'photo', query: 'Eiffel Tower' } },
+      { narration: 'Follow for more.', onScreenText: 'Follow' }] } } }));
+    await p6.route('**/api/visuals', async (r) => {
+      const { type } = JSON.parse(r.request().postData());
+      r.fulfill({ json: { results: type === 'logo'
+        ? [{ kind: 'logo', exact: true, title: 'Anthropic', url: 'https://cdn.jsdelivr.net/npm/simple-icons@16.41.0/icons/anthropic.svg', thumb: 'https://cdn.jsdelivr.net/npm/simple-icons@16.41.0/icons/anthropic.svg', color: '#191919', license: 'CC0', credit: 'Anthropic logo via Simple Icons', source: 'https://simpleicons.org' }]
+        : [{ kind: 'photo', title: 'Eiffel Tower at night', url: 'https://upload.wikimedia.org/x/eiffel.jpg', thumb: 'https://upload.wikimedia.org/x/eiffel.jpg', license: 'CC BY-SA 4.0', credit: 'Jane Doe, CC BY-SA 4.0, via Wikimedia Commons', source: 'https://commons.wikimedia.org/wiki/File:Eiffel.jpg' }] } });
+    });
+    await p6.route('https://cdn.jsdelivr.net/**', (r) => r.fulfill({ body: svg, contentType: 'image/svg+xml', headers: { 'access-control-allow-origin': '*' } }));
+    await p6.route('https://upload.wikimedia.org/**', (r) => r.fulfill({ body: readFileSync(fx + 'screen.jpg'), contentType: 'image/jpeg', headers: { 'access-control-allow-origin': '*' } }));
+    await p6.goto(`${BASE}/app.html`);
+    await p6.fill('#topic', 'Anthropic and Paris');
+    await p6.click('#generate');
+    await p6.waitForSelector('.scene-card');
+    await p6.waitForFunction(() => window.__stickreel.state.project.scenes.filter((s) => s.image).length === 2, null, { timeout: 15000 });
+    const imgs = await p6.evaluate(() => window.__stickreel.state.project.scenes.map((s) => s.image && { alpha: s.image.alpha, credit: s.image.credit?.text }));
+    assert.equal(imgs[0].alpha, true, 'logo becomes a transparent sticker');
+    assert.match(imgs[1].credit, /Jane Doe/);
+    // manual search on the last scene
+    await p6.locator('.scene-card').nth(2).locator('.find-image summary').click();
+    await p6.locator('.scene-card').nth(2).locator('.find-row input').fill('Anthropic');
+    await p6.locator('.scene-card').nth(2).getByRole('button', { name: 'Search' }).click();
+    await p6.locator('.scene-card').nth(2).locator('.visual-pick').first().click();
+    await p6.waitForFunction(() => !!window.__stickreel.state.project.scenes[2].image, null, { timeout: 10000 });
+    await p6.evaluate(() => window.__stickreel.go('preview'));
+    const credits = await p6.locator('.credits-box textarea').inputValue();
+    assert.match(credits, /Jane Doe/); assert.doesNotMatch(credits, /Simple Icons/);
+    await p6.close();
+  });
+
   await step('pricing: pass activates after a (mocked) successful payment', async () => {
     const ctx = await browser.newContext();
     const exp = Date.now() + 5 * 864e5;

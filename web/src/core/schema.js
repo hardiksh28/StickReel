@@ -75,6 +75,7 @@ export function normalizeScene(s = {}, i = 0) {
     ...(normalizeInteractive(s.interactive) ? { interactive: normalizeInteractive(s.interactive) } : {}),
     bubble: str(s.bubble, 60),
     ...(normalizeImage(s.image) ? { image: normalizeImage(s.image) } : {}),
+    ...(normalizeVisual(s.visual) ? { visual: normalizeVisual(s.visual) } : {}),
   };
 }
 
@@ -89,7 +90,15 @@ function normalizeImage(im) {
     h: Math.max(1, Math.round(num(im.h) || 1)),
     alpha: im.alpha === true,
     style: pick(im.style, IMAGE_STYLES, 'auto'),
+    ...(im.credit && typeof im.credit === 'object' ? { credit: { text: str(im.credit.text, 160), license: str(im.credit.license, 40), url: /^https:\/\//.test(im.credit.url || '') ? String(im.credit.url).slice(0, 300) : '' } } : {}),
   };
+}
+
+/** What real image the AI suggested for a scene: a brand logo or a photo search. */
+function normalizeVisual(v) {
+  if (!v || !['logo', 'photo'].includes(v.type)) return null;
+  const query = str(v.query, 60);
+  return query ? { type: v.type, query } : null;
 }
 
 const num = (v) => (Number.isFinite(+v) ? +v : null);

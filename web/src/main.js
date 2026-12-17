@@ -1,6 +1,7 @@
 import '@fontsource/kalam/700.css';
 import { track } from './core/track.js';
 import { addImage, ensureImages } from './core/images.js';
+import { searchVisuals, applyVisual, autoVisuals, creditsFor } from './core/visuals.js';
 import { getImageEntry, resolveStyle } from './render/images.js';
 import '@fontsource/atkinson-hyperlegible/400.css';
 import '@fontsource/atkinson-hyperlegible/700.css';
@@ -329,13 +330,42 @@ async function attachImage(file, update) {
     toast(meta.alpha ? 'Added as a sticker. The narrator now points at it.' : 'Image added. The narrator now points at it.', 'ok');
   } catch (e) { toast(e.message, 'error', 6000); }
 }
+function findImagePanel(s, update) {
+  const q = h('input', { value: s.visual?.query || s.onScreenText || '', placeholder: 'e.g. Anthropic, Eiffel Tower', 'aria-label': 'What to look for', maxlength: 60 });
+  let type = s.visual?.type || 'logo';
+  const typeSel = sel('Kind', type, ['logo', 'photo'], (v) => { type = v; }, (o) => (o === 'logo' ? 'Brand logo' : 'Photo'));
+  const grid = h('div', { class: 'visual-grid', 'aria-live': 'polite' });
+  const run = async () => {
+    if (!q.value.trim()) return;
+    grid.replaceChildren(h('p', { class: 'tiny muted' }, 'Searching free-to-use images…'));
+    try {
+      const results = await searchVisuals(q.value.trim(), type);
+      track('visuals_searched', { type, results: results.length });
+      if (!results.length) { grid.replaceChildren(h('p', { class: 'tiny muted' }, 'Nothing free to use came up. Try a simpler word, or upload your own image.')); return; }
+      grid.replaceChildren(...results.map((r) => h('button', { class: 'visual-pick', title: `${r.title} (${r.license})`, onclick: async (e) => {
+        const b = e.currentTarget; b.disabled = true; b.classList.add('busy');
+        try { const image = await applyVisual(r); update({ image }); invalidate(); render(); track('visual_picked', { kind: r.kind }); toast('Image added. The narrator now points at it.', 'ok'); }
+        catch (err) { b.disabled = false; b.classList.remove('busy'); toast(`Couldn't use that image: ${err.message}`, 'error', 6000); }
+      } }, h('img', { src: r.thumb, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }), h('span', { class: 'tiny' }, r.title), h('span', { class: 'tiny muted' }, r.license))));
+    } catch (err) { grid.replaceChildren(h('p', { class: 'tiny muted' }, err.message)); }
+  };
+  q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); run(); } });
+  return h('details', { class: 'find-image' },
+    h('summary', {}, 'Find a free image (logos and photos)'),
+    h('div', { class: 'find-row' }, q, typeSel, h('button', { class: 'btn sm', onclick: run }, 'Search')),
+    grid,
+    h('p', { class: 'tiny muted' }, 'Logos come from Simple Icons and photos from Wikimedia Commons. Both are free to reuse. Some photos ask for a credit, which StickReel lists when you export.'));
+}
+
 function imageEditor(s, i, update) {
   const input = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', class: 'sr-only', id: `img-${s.id}` });
   input.addEventListener('change', () => attachImage(input.files?.[0], update));
   if (!s.image) {
-    return h('div', { class: 'image-row' }, input,
-      h('label', { class: 'btn quiet sm', for: `img-${s.id}` }, '+ Image'),
-      h('span', { class: 'tiny muted' }, 'Show a logo, product, screenshot or photo. Transparent PNGs become stickers. You can also drop an image on this card.'));
+    return h('div', { class: 'image-block' },
+      h('div', { class: 'image-row' }, input,
+        h('label', { class: 'btn quiet sm', for: `img-${s.id}` }, '+ Image'),
+        h('span', { class: 'tiny muted' }, 'Show a logo, product, screenshot or photo. Transparent PNGs become stickers. You can also drop an image on this card.')),
+      findImagePanel(s, update));
   }
   const entry = getImageEntry(s.image.id);
   const prev = h('canvas', { class: 'image-thumb', width: 56, height: 56, 'aria-hidden': 'true' });
@@ -344,7 +374,8 @@ function imageEditor(s, i, update) {
   return h('div', { class: 'image-row has-image' }, input, prev,
     h('div', { class: 'image-meta' },
       h('strong', { class: 'small' }, s.image.name || 'Image'),
-      h('span', { class: 'tiny muted' }, s.interactive ? 'Hidden while the quiz cards are on screen.' : s.image.style === 'auto' ? `Shown as: ${STYLE_LABELS[shown]}` : 'The narrator points at it.')),
+      h('span', { class: 'tiny muted' }, s.interactive ? 'Hidden while the quiz cards are on screen.' : s.image.style === 'auto' ? `Shown as: ${STYLE_LABELS[shown]}` : 'The narrator points at it.'),
+      s.image.credit?.text ? h('span', { class: 'tiny muted' }, s.image.credit.url ? h('a', { href: s.image.credit.url, target: '_blank', rel: 'noopener' }, s.image.credit.text) : s.image.credit.text) : null),
     sel('Image style', s.image.style, Object.keys(STYLE_LABELS), (v) => { update({ image: { ...s.image, style: v } }); render(); }, (o) => STYLE_LABELS[o]),
     h('label', { class: 'btn quiet sm', for: `img-${s.id}` }, 'Replace'),
     h('button', { class: 'btn quiet sm danger', onclick: () => { update({ image: null }); invalidate(); render(); } }, 'Remove'));
@@ -398,6 +429,15 @@ async function onGenerate() {
     if (res.warning) toast(res.warning, 'warn', 7000); else toast('Script ready. Edit anything you like.', 'ok');
     invalidate(); await persistNow();
     state.busy = false; go('script');
+    if (res.source === 'ai' && res.project.scenes.some((s) => s.visual)) {
+      const proj = state.project;
+      autoVisuals(proj).then(async (n) => {
+        if (!n || state.project !== proj) return;
+        invalidate(); await persistNow(); if (state.step === 'script') render();
+        track('visuals_auto_added', { count: n });
+        toast(`Added ${n} real image${n > 1 ? 's' : ''} for your topic (free-to-use logos and photos). Change or remove them on any scene.`, 'ok', 6000);
+      });
+    }
   } catch (e) {
     state.busy = false; render();
     toast(e.message || 'Something went wrong writing the script.', 'error', 7000);
@@ -648,6 +688,10 @@ function previewView() {
         ? h('p', { class: 'tiny pass-hint ok' }, `Week Pass active until ${formatExpiry(passInfo().exp)}. No watermark.`)
         : h('p', { class: 'tiny pass-hint' }, 'Free exports show a "Made with StickReel" badge. ', h('a', { href: '/pricing.html' }, 'Remove it for $2 a week'), '.'),
       qualitySel, exportBtn, bar, exportStatus, result,
+      creditsFor(p).length ? h('div', { class: 'credits-box' },
+        h('h3', { class: 'side-sub' }, 'Image credits'),
+        h('p', { class: 'tiny muted' }, 'Some photos ask to be credited. Paste this into your video description.'),
+        h('textarea', { readonly: true, rows: Math.min(5, creditsFor(p).length + 1), value: `Images: ${creditsFor(p).join('; ')}`, onfocus: (e) => e.target.select() })) : null,
       h('h3', { class: 'side-sub' }, 'Also download'), extras,
       h('h3', { class: 'side-sub' }, 'Share'), shareBox,
       h('button', { class: 'btn quiet block', onclick: () => go('script') }, 'Back to the script')),
