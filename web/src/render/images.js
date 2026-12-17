@@ -87,7 +87,7 @@ export function drawSceneImage(ctx, meta, box, { local, dur, t, theme, accent, u
   const fw = (1 + frame.l + frame.r), fh = (1 + frame.t + frame.b);
   // image width x such that the framed box fits: x*fw <= maxW and x*(ih/iw)*... frame is relative to image width for simplicity
   let w = Math.min(box.maxW / fw, (box.maxH / (ih / iw + (frame.t + frame.b))));
-  if (style === 'sticker') w = Math.min(box.maxW, box.maxH * iw / ih);
+  if (style === 'sticker') w = Math.min(box.maxW, box.maxH * iw / ih) * 0.82; // cut-outs read bigger than framed images
   const h = w * ih / iw;
   const outerW = w * fw, outerH = h + w * (frame.t + frame.b);
 
