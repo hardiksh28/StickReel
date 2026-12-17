@@ -49,3 +49,14 @@ main{max-width:980px;margin:0 auto;padding:0 clamp(16px,5vw,40px) 60px}
 @media (max-width:760px){.nav nav a:not(.btn){display:none}.write-line{flex-direction:column;align-items:stretch}}
 .cta-row{display:flex;flex-wrap:wrap;gap:12px}
 .h-link{color:inherit;text-decoration:none}.h-link:hover{text-decoration:underline}
+
+/* creator card in the footer */
+.creator { display: flex; align-items: center; gap: 12px; flex-basis: 100%; max-width: 560px; padding: 12px 14px; border: 1.5px solid var(--rule, #dde3ee); border-radius: 14px; background: #fff; box-shadow: 3px 4px 0 var(--rule, #dde3ee); }
+.creator-avatar { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #ffe94d; color: #25272c; font: 700 17px/1 "Atkinson Hyperlegible", system-ui, sans-serif; border: 2px solid #25272c; }
+.creator-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.creator-name { font-weight: 700; font-size: 15px; color: var(--graphite, #25272c); }
+.creator-bio { font-size: 13.5px; color: var(--pencil, #5d6472); }
+.creator-links { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13.5px; margin-top: 2px; }
+.creator-links a { color: var(--ink, #1d3fbf) !important; text-decoration: underline; text-underline-offset: 2px; }
+
+.foot nav{align-content:start}.foot .creator{align-self:flex-start}

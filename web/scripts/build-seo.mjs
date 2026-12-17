@@ -68,6 +68,11 @@ ${body}
 <nav aria-label="Tools"><strong>Make</strong>${KEYWORD_PAGES.filter((k) => k.lang !== 'hi').slice(0, 8).map((k) => `<a href="/${k.slug}/">${esc(k.short)}</a>`).join('')}</nav>
 <nav aria-label="Learn"><strong>Learn</strong><a href="/templates/">Video templates</a><a href="/guides/">Guides</a><a href="/hindi-explainer-video-maker/">हिंदी</a><a href="/pricing.html">Pricing</a></nav>
 <nav aria-label="StickReel"><strong>StickReel</strong><a href="/app.html">Studio</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a></nav>
+<aside class="creator" aria-label="About the creator">
+      <span class="creator-avatar" aria-hidden="true">HS</span>
+      <span class="creator-text"><span class="creator-name">Built by Hardik Sharma</span><span class="creator-bio">Indie developer from India. I build StickReel on my own, so your feedback comes straight to me.</span>
+      <span class="creator-links"><a href="https://x.com/hardik604" rel="me noopener" target="_blank">X @hardik604</a><a href="https://www.instagram.com/thestickmanreel/" rel="noopener" target="_blank">Instagram @thestickmanreel</a></span></span>
+    </aside>
 </footer>
 </body>
 </html>
