@@ -159,6 +159,7 @@ export function normalizeProject(p = {}) {
     captionPosition: pick(p.captionPosition, CAPTION_POSITIONS, 'bottom'),
     captionSize: pick(p.captionSize, CAPTION_SIZES, 'm'),
     quality: pick(p.quality, QUALITIES, '1080p'),
+    qualityChosen: !!p.qualityChosen, // the user picked a quality themselves (phones otherwise default to 720p)
     music: p.music !== false,
     captions: p.captions !== false,
     watermark: p.watermark !== false,

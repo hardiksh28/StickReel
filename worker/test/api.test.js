@@ -226,3 +226,21 @@ test('/api/script with the user\'s own story sends it to the AI, never caches it
   const short = await worker.fetch(new Request('https://x/api/script', { method: 'POST', headers: { 'x-forwarded-for': '7.7.7.2' }, body: JSON.stringify({ story: 'too short', format: 'story' }) }), env, { waitUntil() {} });
   assert.equal(short.status, 400);
 });
+
+test('a slow first AI provider still leaves time for the fallback inside the browser\'s wait', async () => {
+  const realFetch = globalThis.fetch; const seen = [];
+  globalThis.caches = { default: { match: async () => null, put: async () => {} } };
+  globalThis.fetch = async (url, init) => {
+    const model = String(url).match(/models\/([^:]+)/)?.[1]; seen.push(model);
+    if (model === 'slow-main') return new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(Object.assign(new Error('aborted'), { name: 'AbortError' }))));
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ title: 'T', scenes: [{ narration: 'Hi there friend', characters: [{}] }] }) }] } }] }), { status: 200 });
+  };
+  const t0 = Date.now();
+  try {
+    const env = { GEMINI_API_KEY: 'k', GEMINI_MODEL: 'slow-main', GEMINI_FALLBACK_MODEL: 'fast-lite', PROVIDERS: 'gemini,geminilite' };
+    const res = await worker.fetch(new Request('https://x/api/script', { method: 'POST', headers: { 'x-forwarded-for': '4.3.2.1' }, body: JSON.stringify({ topic: 'Budget test topic', length: 30 }) }), env, { waitUntil() {} });
+    const took = Date.now() - t0;
+    assert.equal(res.status, 200); assert.deepEqual(seen, ['slow-main', 'fast-lite']);
+    assert.ok(took < 40000, `took ${took} ms`);
+  } finally { globalThis.fetch = realFetch; }
+});

@@ -375,20 +375,20 @@ function userPrompt({ topic, length, scenes, words, tone, format = 'explainer' }
 const PROVIDERS = {
   gemini: {
     has: (env) => !!env.GEMINI_API_KEY,
-    call: (env, system, user) => geminiGenerate(env, env.GEMINI_MODEL || 'gemini-3.5-flash', system, user, 'low'),
+    call: (env, system, user, ms) => geminiGenerate(env, env.GEMINI_MODEL || 'gemini-3.5-flash', system, user, 'low', ms),
   },
   // Same key, faster model: catches timeouts and per-model rate limits on the main model.
   geminilite: {
     has: (env) => !!env.GEMINI_API_KEY,
-    call: (env, system, user) => geminiGenerate(env, env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite', system, user, null),
+    call: (env, system, user, ms) => geminiGenerate(env, env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite', system, user, null, ms),
   },
   groq: {
     has: (env) => !!env.GROQ_API_KEY,
-    call: (env, system, user) => openAICompat('https://api.groq.com/openai/v1/chat/completions', env.GROQ_API_KEY, env.GROQ_MODEL || 'llama-3.3-70b-versatile', system, user),
+    call: (env, system, user, ms) => openAICompat('https://api.groq.com/openai/v1/chat/completions', env.GROQ_API_KEY, env.GROQ_MODEL || 'llama-3.3-70b-versatile', system, user, {}, ms),
   },
   openrouter: {
     has: (env) => !!env.OPENROUTER_API_KEY,
-    call: (env, system, user) => openAICompat('https://openrouter.ai/api/v1/chat/completions', env.OPENROUTER_API_KEY, env.OPENROUTER_MODEL || 'openrouter/free', system, user, { 'HTTP-Referer': env.SITE_URL || 'https://stickreel.app', 'X-Title': 'StickReel' }),
+    call: (env, system, user, ms) => openAICompat('https://openrouter.ai/api/v1/chat/completions', env.OPENROUTER_API_KEY, env.OPENROUTER_MODEL || 'openrouter/free', system, user, { 'HTTP-Referer': env.SITE_URL || 'https://stickreel.app', 'X-Title': 'StickReel' }, ms),
   },
   workersai: {
     has: (env) => !!env.AI,
@@ -401,7 +401,7 @@ const PROVIDERS = {
   },
 };
 
-async function geminiGenerate(env, model, system, user, thinkingLevel) {
+async function geminiGenerate(env, model, system, user, thinkingLevel, ms = 45000) {
   const body = (withThinking) => JSON.stringify({
     systemInstruction: { parts: [{ text: system }] },
     contents: [{ role: 'user', parts: [{ text: user }] }],
@@ -414,10 +414,10 @@ async function geminiGenerate(env, model, system, user, thinkingLevel) {
   const headers = { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY };
   let r;
   try {
-    r = await timedFetch(url, { method: 'POST', headers, body: body(true) }, 45000);
+    r = await timedFetch(url, { method: 'POST', headers, body: body(true) }, ms);
   } catch (e) {
     // Older/other models may reject thinkingConfig: retry once without it.
-    if (thinkingLevel && /HTTP 400/.test(e.message)) r = await timedFetch(url, { method: 'POST', headers, body: body(false) }, 45000);
+    if (thinkingLevel && /HTTP 400/.test(e.message)) r = await timedFetch(url, { method: 'POST', headers, body: body(false) }, ms);
     else throw e;
   }
   const d = await r.json();
@@ -434,15 +434,23 @@ async function complete(env, system, user) {
   if (!list.length) throw Object.assign(new Error('no providers'), { status: 503, publicMessage: 'No AI provider configured' });
   const errors = [];
   const t0 = Date.now();
-  for (const p of list) {
+  // One budget for the whole request: the browser gives up at 58 s and the function at 60 s.
+  // The first provider gets most of it but must leave room for a fast fallback; before this,
+  // a slow first call (45 s) plus a second try ran past the browser's limit and users got the
+  // offline template instead of a real script.
+  const BUDGET = 50000;
+  const left = () => BUDGET - (Date.now() - t0);
+  for (const [i, p] of list.entries()) {
+    if (left() < 6000) { errors.push(`${p.name}: skipped, out of time`); break; }
+    const ms = () => Math.max(4000, i === 0 && list.length > 1 ? Math.min(32000, left() - 14000) : left() - 1000);
     try {
       let text;
-      try { text = await p.call(env, system, user); }
+      try { text = await p.call(env, system, user, ms()); }
       catch (e) {
         // "High demand" 503s usually clear within seconds: one short retry if there's time left.
-        if (e.http !== 503 || Date.now() - t0 > 30000) throw e;
+        if (e.http !== 503 || left() < 20000) throw e;
         await new Promise((r) => setTimeout(r, 1500));
-        text = await p.call(env, system, user);
+        text = await p.call(env, system, user, ms());
       }
       const data = parseJSON(text);
       if (data) return { data, provider: p.name };
@@ -455,7 +463,7 @@ async function complete(env, system, user) {
   throw Object.assign(new Error(errors.join(' | ')), { status: 502, publicMessage: 'AI providers are busy — try again shortly' });
 }
 
-async function openAICompat(endpoint, key, model, system, user, extraHeaders = {}) {
+async function openAICompat(endpoint, key, model, system, user, extraHeaders = {}, ms = 25000) {
   const r = await timedFetch(endpoint, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${key}`, ...extraHeaders },
@@ -463,7 +471,7 @@ async function openAICompat(endpoint, key, model, system, user, extraHeaders = {
       model, temperature: 0.9, max_tokens: 3000, response_format: { type: 'json_object' },
       messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
     }),
-  });
+  }, ms);
   const d = await r.json();
   return d?.choices?.[0]?.message?.content || '';
 }

@@ -55,6 +55,10 @@ function outputSize(project) {
   return { W: even(W), H: even(H), s };
 }
 
+// Yield to the browser without timers: setTimeout is clamped to ~1 s in background tabs, which made
+// exports crawl when the user switched tabs. A MessageChannel hop isn't throttled the same way.
+const yieldNow = () => new Promise((r) => { const ch = new MessageChannel(); ch.port1.onmessage = () => r(); ch.port2.postMessage(0); });
+
 async function exportWebCodecs(project, timeline, audio, onProgress, signal) {
   const { W, H, s: scale } = outputSize(project);
   const vcfg = await pickVideoConfig(W, H);
@@ -85,8 +89,8 @@ async function exportWebCodecs(project, timeline, audio, onProgress, signal) {
     venc.encode(frame, { keyFrame: i % (FPS * 2) === 0 });
     frame.close();
     // backpressure: don't let the encoder queue grow unbounded
-    while (venc.encodeQueueSize > 8) await new Promise((r) => setTimeout(r, 2));
-    if (i % 10 === 0) { onProgress(0.05 + 0.85 * (i / total), `Rendering frame ${i}/${total}`); await new Promise((r) => setTimeout(r, 0)); }
+    while (venc.encodeQueueSize > 8) await yieldNow();
+    if (i % 10 === 0) { onProgress(0.05 + 0.85 * (i / total), `Rendering frame ${i}/${total}`); await yieldNow(); }
   }
   await venc.flush(); venc.close();
 

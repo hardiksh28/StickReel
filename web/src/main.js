@@ -11,7 +11,7 @@ import {
   normalizeProject, normalizeScene, POSES, EXPRESSIONS, PROPS, CAMERAS, SFX, SETS, LENGTHS, ACCESSORIES, FORMATS, uid,
 } from './core/schema.js';
 import { generateScript, regenerateScene } from './core/scriptgen.js';
-import { VOICES, speak, onVoiceProgress, serverHealth, voiceName, loadVoiceModel, partnerVoice } from './core/tts.js';
+import { VOICES, speak, onVoiceProgress, serverHealth, voiceName, loadVoiceModel, partnerVoice, releaseVoiceModel } from './core/tts.js';
 import { buildTimeline, estimateTimeline } from './core/timeline.js';
 import { toSRT } from './core/captions.js';
 import { renderFrame, layoutFor, ensureFonts } from './render/scene.js';
@@ -74,6 +74,12 @@ function voice2Select(p, onchange) {
     h('select', { 'aria-label': 'Second character’s voice', onchange: (e) => onchange(e.target.value || null) },
       h('option', { value: '', selected: !p.voice2 }, `Auto: ${auto}`), ...opts.filter((o) => o.tagName === 'OPTGROUP')));
 }
+// Phones (iOS Safari above all) have little memory for video encoding: they get 720p by default.
+const IS_PHONE = /iPhone|iPod|Android.*Mobile/i.test(navigator.userAgent) || (/iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) < 900);
+const EXPORT_FLAG = 'stickreel.exporting';
+// If the tab died mid-export last time (phones kill tabs that run out of memory), say so and steer to 720p.
+let crashedExport = null;
+try { crashedExport = JSON.parse(sessionStorage.getItem(EXPORT_FLAG) || 'null'); sessionStorage.removeItem(EXPORT_FLAG); } catch { /* private mode */ }
 window.__stickreel = { state, go: (s) => go(s) }; // debugging & automated tests
 
 function invalidate() { state.timeline = null; state.audio = null; }
@@ -651,7 +657,8 @@ function previewView() {
   const exportStatus = h('p', { class: 'tiny muted' }, 'Your device makes the video, so it’s free and nothing is uploaded.');
   const result = h('div', { class: 'result' });
   let abort = null;
-  const qualitySel = chipGroup('Quality', p.quality, [['1080p', '1080p'], ['720p', '720p (faster)']], (v) => { p.quality = v; touch(); qualitySel.querySelectorAll('.chip').forEach((c, i) => c.setAttribute('aria-pressed', String((i === 0 ? '1080p' : '720p') === v))); });
+  if ((IS_PHONE || crashedExport) && p.quality === '1080p' && !p.qualityChosen) p.quality = '720p';
+  const qualitySel = chipGroup('Quality', p.quality, [['1080p', '1080p'], ['720p', IS_PHONE ? '720p (best on phones)' : '720p (faster)']], (v) => { p.quality = v; p.qualityChosen = true; touch(); qualitySel.querySelectorAll('.chip').forEach((c, i) => c.setAttribute('aria-pressed', String((i === 0 ? '1080p' : '720p') === v))); });
   const exportBtn = h('button', { class: 'btn primary big block', onclick: async () => {
     if (abort) { abort.abort(); return; }
     abort = new AbortController();
@@ -659,6 +666,9 @@ function previewView() {
     try {
       await ensureImages(p);
       const tl = await ensureVoicedTimeline((m) => { exportStatus.textContent = m; });
+      // Every line is voiced and cached by now: free the voice model's memory before encoding video.
+      releaseVoiceModel();
+      try { sessionStorage.setItem(EXPORT_FLAG, JSON.stringify({ quality: p.quality, aspect: p.aspect, seconds: Math.round(tl.duration), at: Date.now() })); } catch { /* ignore */ }
       const started = performance.now();
       const res = await exportVideo(withPass(p), tl, { signal: abort.signal, onProgress: (f, msg) => {
         bar.firstChild.style.width = `${Math.round(f * 100)}%`; bar.setAttribute('aria-valuenow', Math.round(f * 100)); exportStatus.textContent = msg;
@@ -678,7 +688,7 @@ function previewView() {
     } catch (e) {
       if (e.name === 'AbortError') exportStatus.textContent = 'Export cancelled.';
       else { console.error(e); exportStatus.textContent = `Export stopped: ${e.message}. Try 720p, or close other tabs and try again.`; toast('Export stopped. See the note under the button.', 'error'); }
-    } finally { abort = null; exportBtn.textContent = 'Make the MP4'; bar.firstChild.style.width = '0%'; }
+    } finally { try { sessionStorage.removeItem(EXPORT_FLAG); } catch { /* ignore */ } abort = null; exportBtn.textContent = 'Make the MP4'; bar.firstChild.style.width = '0%'; }
   } }, 'Make the MP4');
 
   const extras = h('div', { class: 'extras' },
@@ -770,6 +780,10 @@ function boot() {
     } catch (e) { console.warn('bad #script link', e); }
   }
   render();
+  if (crashedExport) {
+    track('export_crashed', { ...crashedExport, phone: IS_PHONE });
+    toast('Your browser stopped while making the video (phones run out of memory on big exports). StickReel switched to 720p, so try Make the MP4 again.', 'warn', 12000);
+  }
   const hadPass = passActive();
   refreshPass().then((info) => { if (info.active !== hadPass) render(); });
   serverHealth().then((hh) => { health = hh || {}; if (!health.tts) health.tts = false; if (health.tts && state.draft.language === 'hi' && state.draft.voice === 'none') state.draft.voice = 'gm_Kore'; if (state.step === 'idea' || state.step === 'script') render(); });

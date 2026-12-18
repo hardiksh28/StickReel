@@ -77,6 +77,18 @@ function getWorker() {
   return worker;
 }
 
+/**
+ * Frees the on-device voice model (hundreds of MB of WebAssembly memory). Recorded clips stay cached,
+ * so nothing is lost; the model reloads by itself if another line needs voicing. Called before export,
+ * because phones (iOS Safari above all) kill the tab when voice + video encoding are in memory together.
+ */
+export function releaseVoiceModel() {
+  if (!worker) return false;
+  worker.terminate(); worker = null;
+  pending.forEach((p) => p.reject(new Error('Voice model released'))); pending.clear();
+  return true;
+}
+
 function call(msg) {
   const id = ++seq;
   return new Promise((resolve, reject) => {
