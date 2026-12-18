@@ -57,6 +57,8 @@ function cameraTransform(ctx, cam, local, dur, W, H, seed, focus) {
   ctx.translate(W / 2 + tx, H / 2 + ty); ctx.scale(s, s); ctx.translate(-W / 2, -H / 2);
 }
 
+const MOVES = { walk: { dist: 0.2, frac: 0.75 }, run: { dist: 0.38, frac: 0.45 }, sneak: { dist: 0.14, frac: 0.9 } };
+
 function isSpeaking(seg, t) {
   if (t < seg.speechStart || t > seg.speechEnd) return 0;
   const w = seg.words.find((x) => t >= x.start && t < x.end);
@@ -172,7 +174,14 @@ export function renderFrame(ctx, project, timeline, t, opts = {}) {
     const pc = prev?.scene.characters[i];
     if (pc && local < 0.35) p = blendPose(getPose(pc.pose, t - prev.start), p, easeInOut(local / 0.35));
     const prevX = pc ? sceneSideX(L, prev.scene)[pc.side] : sideX[c.side];
-    const x = local < 0.45 ? prevX + (sideX[c.side] - prevX) * easeInOut(local / 0.45) : sideX[c.side];
+    let x = local < 0.45 ? prevX + (sideX[c.side] - prevX) * easeInOut(local / 0.45) : sideX[c.side];
+    // Walking, running and sneaking characters actually travel: they come into their spot from the side.
+    const mv = MOVES[c.pose];
+    if (mv && !focus && !quiz) {
+      const k = clamp01(local / (dur * mv.frac));
+      const from = c.side === 'right' ? 1 : -1;
+      x = sideX[c.side] + from * L.W * mv.dist * (1 - (1 - Math.pow(1 - k, 2)));
+    }
     const pts = drawStickman(ctx, {
       x, groundY: L.groundY, scale: kChar, pose: p, expression: c.expression,
       mouth: i === speaker ? mouth : 0, ink: c.color || project.cast?.[i]?.color || inks[i % 2], accent, t, style: theme.style, seed: i * 101,

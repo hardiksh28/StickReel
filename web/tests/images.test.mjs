@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyzeAlpha } from '../src/core/images.js';
-import { normalizeScene } from '../src/core/schema.js';
+import { normalizeScene, normalizeProject } from '../src/core/schema.js';
 import { imageLayout, resolveStyle } from '../src/render/images.js';
 import { parseCommons } from '../src/core/commons.js';
 import { pickAuto } from '../src/core/visuals.js';
@@ -73,4 +73,34 @@ test('the offline skit is a two-character dialogue in one place', () => {
   assert.equal(p.format, 'skit');
   assert.ok(p.scenes.every((s) => s.characters.length === 2 && s.set === 'living-room'));
   assert.ok(p.scenes.some((s) => s.speaker === 1) && p.scenes.some((s) => s.speaker === 0));
+});
+
+// ---- Story mode: acting
+import { readLine, actOut, storyFromText, sentences } from '../src/core/acting.js';
+test('lines get the face and action they describe', () => {
+  assert.deepEqual(readLine('She burst into tears.'), { expression: 'sad', pose: 'cry' });
+  assert.deepEqual(readLine('He ran to the bus stop, terrified.'), { expression: 'scared', pose: 'run' });
+  assert.equal(readLine('Suddenly the lights went out!').expression, 'surprised');
+  assert.equal(readLine('They laughed all the way home.').pose, 'laugh');
+  assert.equal(readLine('वह डर गया और भाग गया।').pose, 'run');
+  assert.equal(readLine('वह डर गया और भाग गया।').expression, 'scared');
+});
+test('the acting safety net fills only blank faces and do-nothing poses', () => {
+  const p = normalizeProject({ format: 'story', scenes: [
+    { narration: 'Riya cried all night.', characters: [{ pose: 'talk', expression: 'neutral' }] },
+    { narration: 'Riya cried all night.', characters: [{ pose: 'facepalm', expression: 'angry' }] },
+  ] });
+  const out = actOut(p);
+  assert.equal(out.scenes[0].characters[0].pose, 'cry'); assert.equal(out.scenes[0].characters[0].expression, 'sad');
+  assert.equal(out.scenes[1].characters[0].pose, 'facepalm'); assert.equal(out.scenes[1].characters[0].expression, 'angry');
+});
+test('your own story keeps every sentence, turns quotes into dialogue and finds the places', () => {
+  const story = 'Rohan was late for his first job interview. He ran to the bus stop, but the bus was leaving. "Wait for me!" he shouted. A kind old lady held the door. At the office, the boss smiled. "You are the lady from the bus!" Rohan said, shocked.';
+  const p = storyFromText(story, { length: 30, theme: 'paper' });
+  const all = p.scenes.map((s) => s.narration).join(' ');
+  for (const sent of sentences(story)) assert.ok(all.includes(sent), `kept: ${sent}`);
+  assert.equal(p.format, 'story'); assert.equal(p.storySource, 'mine');
+  assert.ok(p.scenes.some((s) => s.characters.length === 2), 'dialogue brings in a second character');
+  assert.ok(p.scenes.some((s) => s.set === 'street') && p.scenes.some((s) => s.set === 'office'));
+  assert.ok(p.scenes.some((s) => s.characters.some((c) => c.pose === 'run')));
 });

@@ -113,6 +113,24 @@ try {
     await ctx.close();
   });
 
+  await step('story mode: your own story is staged with faces and actions (AI offline)', async () => {
+    const ctx = await browser.newContext();
+    const p6 = await ctx.newPage();
+    p6.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    await p6.route('**/api/script', (r) => r.fulfill({ status: 503, json: { error: 'offline' } }));
+    await p6.goto(`${BASE}/app.html?format=story&source=mine`);
+    await p6.waitForSelector('#story-text');
+    assert.ok(await p6.isVisible('text=Tell us your story'));
+    await p6.fill('#story-text', 'Rohan was late for his interview. He ran to the bus stop. "Wait for me!" he shouted. The boss looked up, angry. She laughed and gave him the job. Rohan danced all the way home.');
+    await p6.click('#generate');
+    await p6.waitForSelector('.scene-card', { timeout: 30_000 });
+    const s = await p6.evaluate(() => window.__stickreel.state.project.scenes.map((x) => ({ n: x.narration, poses: x.characters.map((c) => c.pose), faces: x.characters.map((c) => c.expression), set: x.set })));
+    assert.equal(s.length, 6);
+    assert.ok(s[1].poses.includes('run') && s[3].faces.includes('angry') && s[4].poses.includes('laugh') && s[5].poses.includes('dance'), JSON.stringify(s));
+    assert.ok(s.some((x) => x.set === 'street'));
+    await ctx.close();
+  });
+
   await step('quiz format renders answer cards and a share link opens an interactive watch page', async () => {
     const ctx = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
     const p3 = await ctx.newPage();

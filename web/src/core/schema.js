@@ -4,7 +4,7 @@
 export const POSES = [
   'idle', 'talk', 'wave', 'point', 'think', 'celebrate', 'sad', 'shrug',
   'walk', 'run', 'jump', 'sit', 'facepalm', 'surprised', 'thumbsup', 'present',
-  'scared', 'laugh', 'crossarms',
+  'scared', 'laugh', 'crossarms', 'angry', 'cry', 'dance', 'sneak',
 ];
 
 export const EXPRESSIONS = ['neutral', 'happy', 'sad', 'angry', 'surprised', 'thinking', 'wink', 'scared', 'smug', 'laughing', 'annoyed'];
@@ -25,7 +25,7 @@ export const THEMES = ['chalkboard', 'paper', 'neon'];
 export const ACCESSORIES = ['none', 'cap', 'glasses', 'bow', 'tie', 'crown', 'headphones', 'hair'];
 export const FORMATS = {
   explainer: { label: 'Explainer', hint: 'Teach one idea step by step' },
-  story: { label: 'Story time', hint: 'A mini story with a lesson' },
+  story: { label: 'Story', hint: 'The AI writes a story, or turn your own story into a video' },
   versus: { label: 'A vs B', hint: 'Two stickmen compare two options' },
   myth: { label: 'Myth vs fact', hint: 'Bust common misconceptions' },
   top5: { label: 'Top 5', hint: 'A countdown of five quick points' },
@@ -57,7 +57,7 @@ export function normalizeScene(s = {}, i = 0) {
   const usedSides = new Set();
   const characters = chars.map((c, k) => {
     let side = pick(c.side, SIDES, chars.length === 1 ? 'center' : k === 0 ? 'left' : 'right');
-    if (usedSides.has(side)) side = k === 0 ? 'left' : 'right';
+    if (usedSides.has(side)) side = ['left', 'right', 'center'].find((x) => !usedSides.has(x));
     usedSides.add(side);
     return {
       name: str(c.name, 20) || (k === 0 ? 'Sam' : 'Alex'),
@@ -145,6 +145,8 @@ export function normalizeProject(p = {}) {
     aspect: pick(p.aspect, Object.keys(ASPECTS), '9:16'),
     voice: str(p.voice, 30) || 'af_heart',
     voiceSpeed: [0.9, 1, 1.15].includes(+p.voiceSpeed) ? +p.voiceSpeed : 1,
+    storySource: pick(p.storySource, ['ai', 'mine'], 'ai'), // Story format: AI writes it, or the user pastes their own
+    storyText: str(p.storyText, 5000),
     voice2: str(p.voice2, 30) || null, // the second character's voice in dialogue; null = a contrasting one is picked
     format: Object.keys(FORMATS).includes(p.format) ? p.format : 'explainer',
     cast: [0, 1].map((i) => {

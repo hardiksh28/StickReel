@@ -211,3 +211,18 @@ test('skit scenes keep the speaker and the place', () => {
   assert.equal(p.scenes[0].characters[0].pose, 'crossarms'); assert.equal(p.scenes[0].characters[1].expression, 'laughing');
   assert.equal(p.scenes[1].speaker, undefined); assert.equal(p.scenes[1].set, undefined);
 });
+
+test('/api/script with the user\'s own story sends it to the AI, never caches it, and needs no topic', async () => {
+  let prompt = ''; let cached = false;
+  globalThis.caches = { default: { match: async () => null, put: async () => { cached = true; } } };
+  const env = { PROVIDERS: 'workersai', AI: { run: async (_m, req) => { prompt = JSON.stringify(req); return { response: JSON.stringify({ title: 'Late', scenes: [{ narration: 'Rohan ran for the bus.', characters: [{ pose: 'run', expression: 'scared' }], set: 'street' }] }) }; } } };
+  const story = 'Rohan was late for his interview. He ran for the bus. "Wait for me!" he shouted. A kind lady held the door.';
+  const res = await worker.fetch(new Request('https://x/api/script', { method: 'POST', headers: { 'x-forwarded-for': '7.7.7.1' }, body: JSON.stringify({ story, format: 'story', length: 30 }) }), env, { waitUntil() {} });
+  const data = await res.json();
+  assert.equal(res.status, 200);
+  assert.match(prompt, /OWN story/); assert.match(prompt, /Wait for me/); assert.match(prompt, /ACTING IS THE MOST IMPORTANT PART/);
+  assert.equal(data.project.scenes[0].set, 'street'); assert.equal(data.project.scenes[0].characters[0].pose, 'run');
+  assert.equal(cached, false);
+  const short = await worker.fetch(new Request('https://x/api/script', { method: 'POST', headers: { 'x-forwarded-for': '7.7.7.2' }, body: JSON.stringify({ story: 'too short', format: 'story' }) }), env, { waitUntil() {} });
+  assert.equal(short.status, 400);
+});

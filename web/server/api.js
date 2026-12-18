@@ -45,6 +45,8 @@ export default {
 // ---------------- handlers ----------------
 
 async function handleScript(body, env, ctx, cors) {
+  const story = typeof body.story === 'string' ? body.story.replace(/\r/g, '').trim().slice(0, 5000) : '';
+  if (story) return handleOwnStory(body, story, env, cors);
   const topic = String(body.topic || '').trim().slice(0, 200);
   if (topic.length < 3) return json({ error: 'Topic is too short' }, 400, cors);
   const length = [30, 45, 60, 90].includes(+body.length) ? +body.length : 30;
@@ -66,6 +68,31 @@ async function handleScript(body, env, ctx, cors) {
   const res = json({ project, provider }, 200, cors);
   if (cache) ctx?.waitUntil?.(cache.put(cacheKey, new Response(JSON.stringify({ project, provider }), { headers: { ...JSON_HEADERS, 'cache-control': 'public, max-age=86400' } })));
   return res;
+}
+
+// The user's own story: keep their plot and words, and direct it (who is on screen, how they feel, what they do).
+// Never cached: it's personal writing.
+async function handleOwnStory(body, story, env, cors) {
+  if (story.length < 40) return json({ error: 'Your story is too short. Write at least a few sentences.' }, 400, cors);
+  const length = [30, 45, 60, 90].includes(+body.length) ? +body.length : 30;
+  const language = body.language === 'hi' || /[\u0900-\u097F]/.test(story) ? 'hi' : 'en';
+  const storyWords = story.split(/\s+/).length;
+  // Long stories keep their words and simply make a longer video (up to 18 scenes).
+  const scenes = Math.max(4, Math.min(18, Math.max(Math.round(length / 5), Math.round(storyWords / 18))));
+  const prompt = `Format: ${FORMAT_RULES.story}
+This is the person's OWN story. Turn it into exactly ${scenes} scenes.
+- Keep their plot, names, order of events and ending. Use their own words for the narration wherever you can; only trim or lightly smooth sentences so each scene is 1-2 short spoken sentences. Never add new events, morals or facts they did not write.
+- Write in the same language as the story.
+- title: a short title taken from the story.
+Their story, between the markers:
+<<<STORY
+${story}
+STORY>>>
+Return the JSON now.`;
+  const { data, provider } = await complete(env, systemPrompt(language), prompt);
+  if (data?.error === 'unsafe') return json({ error: 'That story isn\'t something StickReel can make a video about.' }, 422, cors);
+  const project = sanitizeProject(data, scenes);
+  return json({ project, provider }, 200, cors);
 }
 
 async function handleScene(body, env, cors) {
@@ -219,7 +246,7 @@ const TTS_STYLE = {
   hi: 'स्वाभाविक, बातचीत वाली हिंदी में बोलें, जैसे कोई लोकप्रिय भारतीय YouTube एक्सप्लेनर। Speak natural conversational Hindi like a popular Indian YouTube explainer: warm, clear and expressive, with correct Hindi pronunciation; say English words such as UPI, app or bank the way Indians naturally say them. Lively but unhurried, never robotic.',
 };
 const TTS_FORMAT = {
-  story: ' Tell it like a storyteller, building a little suspense before the turning point.',
+  story: ' Tell it like a storyteller, building a little suspense before the turning point. When the line is a character speaking, act it out with real feeling instead of narrating it.',
   quiz: ' Sound like an excited quiz host who wants the viewer to guess.',
   top5: ' Use punchy countdown energy.',
   myth: ' Sound playful and a little surprised when busting each myth.',
@@ -290,7 +317,7 @@ function findAudio(node, depth = 0) {
 
 const FORMAT_RULES = {
   explainer: 'EXPLAINER. Teach one idea in clear steps with a stickman protagonist.',
-  story: 'STORY TIME. A mini story with a named stickman character, a problem, a turning point and a lesson.',
+  story: 'STORY. A short story with a named main character: a relatable setup, a problem that gets worse, a turning point and a satisfying or funny ending (a lesson only if it fits). Show it like an animated film: the main character is in every scene; add a second character whenever someone else appears, talks or reacts, and keep each person on the same side all story. When a character says something out loud, make that line the narration and set "speaker" to them; other lines are told by the narrator (speaker 0). ACTING IS THE MOST IMPORTANT PART: in every scene, choose the pose and expression that show exactly what is happening and how each character feels in that line (ran away = run + scared, cried = cry + sad, shouted = angry + angry, got shocking news = surprised + surprised, laughed = laugh + laughing, sneaked in = sneak, danced = dance, waited = crossarms + annoyed, had an idea = think + thinking with a lightbulb prop). Never leave a character on idle/neutral when the line has a feeling or an action, and let the listener react too. Pick a "set" for where each scene happens (change it when the story moves). Camera: "close-up" on big emotional moments, "reaction" when someone else\'s response is the point, "shake" for shocks, "zoom-in" for tension. onScreenText: only on scene 1 and the final scene (2-4 words), empty otherwise. No "interactive".',
   versus: 'A vs B. Use TWO characters in most scenes (left = option A, right = option B). Compare fairly, end with a verdict.',
   myth: 'MYTH vs FACT. Bust 2-3 common myths, each with a short correct fact. Use facepalm / cross / check props.',
   top5: 'TOP 5 COUNTDOWN. Hook, then items #5 down to #1 (onScreenText "#5" ... "#1"), then a short payoff.',

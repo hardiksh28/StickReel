@@ -3,6 +3,7 @@ import { track } from './track.js';
 // generator so the app never dead-ends, even with zero API keys configured.
 import { normalizeProject, normalizeScene } from './schema.js';
 import { offlineScript } from './offline.js';
+import { actOut, storyFromText } from './acting.js';
 
 const API = (import.meta.env?.VITE_API_URL || '').replace(/\/$/, '');
 
@@ -26,17 +27,26 @@ async function post(path, body, timeoutMs = 58000) {
 
 /** @returns {{project: object, source: 'ai'|'offline', provider?: string, warning?: string}} */
 export async function generateScript(opts) {
+  const mine = opts.format === 'story' && opts.storySource === 'mine' && (opts.storyText || '').trim().length >= 40;
   try {
     const data = await post('/api/script', {
       topic: opts.topic, length: opts.length, language: opts.language, tone: opts.tone, format: opts.format, turnstileToken: opts.turnstileToken,
+      ...(mine ? { story: opts.storyText } : {}),
     });
-    const project = normalizeProject({ ...opts, ...data.project, topic: opts.topic });
+    let project = normalizeProject({ ...opts, ...data.project, topic: opts.topic || data.project?.title || 'My story' });
+    // Stories and skits live on acting: make sure no emotional line is left with a blank face.
+    if (['story', 'skit'].includes(project.format)) project = normalizeProject(actOut(project));
     track('script_generated', { source: 'ai', provider: data.provider, format: opts.format, language: opts.language, length: opts.length });
     return { project, source: 'ai', provider: data.provider };
   } catch (err) {
     if (err.status === 422) throw err; // unsafe topic: tell the user, don't fake a script
     console.warn('[scriptgen] AI unavailable, using offline template:', err.message);
     track('script_generated', { source: 'offline', format: opts.format, language: opts.language, reason: err.status || 'error' });
+    if (mine) return {
+      project: storyFromText(opts.storyText, { ...opts, title: (opts.topic || '').trim() }),
+      source: 'offline',
+      warning: 'The AI director isn’t available right now, so StickReel staged your story itself. Your words are all there; check the faces and actions on each scene.',
+    };
     return {
       project: offlineScript(opts),
       source: 'offline',

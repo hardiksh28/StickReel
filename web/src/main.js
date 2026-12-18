@@ -38,8 +38,8 @@ function watermarkToggle(target, onChange) {
 const PREFS_KEY = 'stickreel:prefs';
 const loadPrefs = () => { try { return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}'); } catch { return {}; } };
 const savePrefs = (d) => {
-  const { theme, length, language, aspect, voice, voice2, voiceSpeed, music, captions, watermarkWithPass, progress, endCard, cast, format, captionPosition, captionSize } = d;
-  try { localStorage.setItem(PREFS_KEY, JSON.stringify({ theme, length, language, aspect, voice, voice2, voiceSpeed, music, captions, watermarkWithPass, progress, endCard, cast, format, captionPosition, captionSize })); } catch { /* private mode */ }
+  const { theme, length, language, aspect, voice, voice2, voiceSpeed, music, captions, watermarkWithPass, progress, endCard, cast, format, captionPosition, captionSize, storySource, storyText } = d;
+  try { localStorage.setItem(PREFS_KEY, JSON.stringify({ theme, length, language, aspect, voice, voice2, voiceSpeed, music, captions, watermarkWithPass, progress, endCard, cast, format, captionPosition, captionSize, storySource, storyText })); } catch { /* private mode */ }
 };
 
 const state = {
@@ -222,6 +222,21 @@ function ideaView() {
     onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); onGenerate(); } },
   }));
 
+  const mine = d.format === 'story' && d.storySource === 'mine';
+  if (mine) { topic.placeholder = 'Story title (optional), e.g. "My first day at the new job"'; topic.setAttribute('aria-label', 'Story title'); }
+  const storyWords = () => (state.draft.storyText || '').trim().split(/\s+/).filter(Boolean).length;
+  const storyCount = h('span', { class: 'tiny muted' }, '');
+  const countText = () => { const n = storyWords(); storyCount.textContent = n ? `${n} words · about ${Math.max(20, Math.round(n / 2.4))} seconds of video` : 'A few sentences is enough. Quotes like "Wait for me!" become lines the characters say.'; };
+  countText();
+  const storyBox = d.format === 'story' ? h('div', { class: 'field story-source' },
+    chipGroup('Who writes the story?', d.storySource, [['ai', 'The AI writes it', 'Type a topic and the AI writes a story'], ['mine', 'I have my own story', 'Paste your story and StickReel acts it out']], (v) => set({ storySource: v })),
+    mine ? h('label', { class: 'story-text' },
+      h('span', { class: 'sr-only' }, 'Your story'),
+      autoGrow(h('textarea', { id: 'story-text', rows: 6, maxlength: 5000, value: d.storyText || '',
+        placeholder: 'Rohan was late for his first job interview. He ran to the bus stop, but the bus was already leaving. "Wait for me!" he shouted. A kind old lady held the door...',
+        oninput: (e) => { state.draft.storyText = e.target.value; countText(); savePrefs(state.draft); } })),
+      storyCount) : null) : null;
+
   const styleCards = Object.entries(THEME_DEFS).map(([key, t]) => {
     const proj = normalizeProject({ ...d, theme: key, watermark: false, progress: false, topic: d.topic || 'big idea',
       scenes: [{ narration: 'Here is the big idea', onScreenText: t.label, characters: [{ pose: 'present', expression: 'happy' }], prop: 'lightbulb' }] });
@@ -236,15 +251,16 @@ function ideaView() {
     : d.voice.startsWith('gm_') ? h('p', { class: 'note' }, 'Online voices are made by Google Gemini, so your script text is sent to Google to create the audio.') : null;
 
   return h('section', { class: 'sheet idea' },
-    h('h1', { class: 'hand page-title' }, 'What should your stickman explain?'),
-    h('p', { class: 'muted lede' }, 'One line is enough. You get a script to edit, a voice, animation, captions and an MP4.'),
+    h('h1', { class: 'hand page-title' }, mine ? 'Tell us your story' : 'What should your stickman explain?'),
+    h('p', { class: 'muted lede' }, mine ? 'Paste it below. StickReel turns it into scenes, picks the faces and actions for every line, and voices it.' : 'One line is enough. You get a script to edit, a voice, animation, captions and an MP4.'),
     h('div', { class: 'topic-line' }, topic),
-    h('div', { class: 'examples' },
+    mine ? null : h('div', { class: 'examples' },
       h('span', { class: 'tiny muted' }, 'Try:'),
       ...['How UPI payments work', 'Why we procrastinate', 'The 50/30/20 budget rule', 'How vaccines train your body'].map((x) =>
         h('button', { class: 'link-btn', onclick: () => { state.draft.topic = x; topic.value = x; topic.dispatchEvent(new Event('input')); topic.focus(); } }, x))),
 
     chipGroup('Format', d.format, Object.entries(FORMATS).map(([k, f]) => [k, f.label, f.hint]), (v) => set({ format: v })),
+    storyBox,
 
     h('div', { class: 'field' }, h('span', { class: 'label' }, 'Style'), h('div', { class: 'styles' }, ...styleCards)),
 
@@ -260,7 +276,7 @@ function ideaView() {
           h('select', { 'aria-label': 'Voice speed', class: 'narrow', onchange: (e) => set({ voiceSpeed: +e.target.value }, false) },
             ...[[0.9, 'Slower'], [1, 'Normal'], [1.15, 'Faster']].map(([v, t]) => h('option', { value: v, selected: d.voiceSpeed === v }, t))),
           h('button', { class: 'btn sm', onclick: previewVoice }, 'Hear it'))),
-      d.format === 'skit' && d.voice !== 'none' ? voice2Select(d, (v) => set({ voice2: v }, false)) : null),
+      (d.format === 'skit' || d.format === 'story') && d.voice !== 'none' ? voice2Select(d, (v) => set({ voice2: v }, false)) : null),
     voiceNote,
 
     h('details', { class: 'more' },
@@ -276,7 +292,7 @@ function ideaView() {
     voiceoverDrop(),
 
     h('div', { class: 'actions' },
-      h('button', { class: 'btn primary big', id: 'generate', disabled: state.busy, onclick: onGenerate }, state.busy ? 'Writing your script…' : 'Write my script'),
+      h('button', { class: 'btn primary big', id: 'generate', disabled: state.busy, onclick: onGenerate }, state.busy ? (mine ? 'Directing your story…' : 'Writing your script…') : mine ? 'Turn my story into a video' : 'Write my script'),
       h('button', { class: 'btn quiet', onclick: () => {
         state.project = normalizeProject({ ...state.draft, id: uid('pr'), title: state.draft.topic || 'My stickman video', scenes: [{ narration: 'Type your first line here.', onScreenText: 'Hello!' }] });
         invalidate(); persistNow(); go('script');
@@ -430,7 +446,9 @@ async function previewVoice(e) {
 
 async function onGenerate() {
   const topic = (state.draft.topic || '').trim();
-  if (topic.length < 3) { toast('Type a topic first, like "How rainbows form".', 'error'); $('#topic')?.focus(); return; }
+  const mine = state.draft.format === 'story' && state.draft.storySource === 'mine';
+  if (mine && (state.draft.storyText || '').trim().length < 40) { toast('Paste or write your story first. A few sentences is enough.', 'error'); $('#story-text')?.focus(); return; }
+  if (!mine && topic.length < 3) { toast('Type a topic first, like "How rainbows form".', 'error'); $('#topic')?.focus(); return; }
   state.busy = true; render();
   try {
     const res = await generateScript({ ...state.draft, id: uid('pr'), topic });
@@ -729,6 +747,7 @@ function boot() {
   const params = new URLSearchParams(location.search);
   if (params.get('topic')) state.draft.topic = params.get('topic').slice(0, 200);
   if (params.get('format') && FORMATS[params.get('format')]) state.draft.format = params.get('format');
+  if (params.get('source') === 'mine' && state.draft.format === 'story') state.draft.storySource = 'mine';
   if (params.get('lang') === 'hi' || params.get('lang') === 'en') { state.draft.language = params.get('lang'); if (params.get('lang') === 'hi') state.draft.voice = 'none'; }
   // Template pages link here with an exact script in the hash: #script=<base64url JSON>
   const hashScript = new URLSearchParams(location.hash.slice(1)).get('script');

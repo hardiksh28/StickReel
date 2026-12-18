@@ -31,6 +31,14 @@ export const POSE_FNS = {
   // Leaning back, one hand on the belly, bouncing with each laugh.
   laugh: (t) => { const b = Math.abs(S(t * 13)); return pose({ lean: -0.1 - 0.04 * b, tilt: -0.22 - 0.06 * b, lua: -0.45, lfa: -1.75, rua: 0.95 + 0.25 * b, rfa: 1.1, lift: b * 7 }); },
   // Arms folded across the chest: unimpressed, smug or waiting.
+  // Hands on hips, leaning in, stamping one foot.
+  angry: (t) => { const st = Math.max(0, S(t * 7)); return pose({ lua: -0.8, lfa: 1.95, rua: 0.8, rfa: -1.95, lean: 0.08, tilt: 0.06, lth: -0.13 + 0.3 * st, lsh: 0.5 * st, lift: 0 }); },
+  // Both hands at the eyes, shoulders shaking.
+  cry: (t) => pose({ lua: -0.22, lfa: -2.8, rua: 0.22, rfa: 2.8, tilt: 0.22 + 0.03 * S(t * 18), lean: 0.05 + 0.015 * S(t * 18), lth: -0.08, rth: 0.08 }),
+  // Arms swapping up and down, hips swaying, little hops.
+  dance: (t) => { const a = S(t * 5.5); return pose({ lua: -1.6 - 0.9 * a, lfa: -0.4, rua: 1.6 - 0.9 * a, rfa: 0.4, tilt: 0.15 * a, lean: 0.06 * a, lth: -0.2 + 0.25 * a, rth: 0.2 + 0.25 * a, lift: Math.abs(S(t * 11)) * 18 }); },
+  // Crouched, tiptoeing, hands up like paws.
+  sneak: (t) => { const p = S(t * 4); return pose({ lean: 0.28, tilt: 0.1, lth: -0.25 + 0.35 * p, lsh: 0.95, rth: 0.25 - 0.35 * p, rsh: -0.95, lua: 0.45, lfa: 1.7, rua: 0.85, rfa: 1.5, lift: Math.abs(S(t * 8)) * 4 }); },
   crossarms: (t) => pose({ lua: -0.42, lfa: 2.45, rua: 0.42, rfa: -2.45, tilt: 0.12 + 0.03 * S(t * 1.2), lth: -0.16, rth: 0.16 }),
 };
 

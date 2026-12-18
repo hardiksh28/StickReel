@@ -209,3 +209,13 @@ details.interactive summary { cursor: pointer; font-weight: 700; font-size: 14px
 .visual-pick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .visual-pick.busy { opacity: 0.5; }
 .credits-box textarea { width: 100%; font-size: 13px; }
+
+/* Story mode: the user's own story */
+.story-source { margin-top: 18px; display: grid; gap: 10px; }
+.story-source > .field { margin: 0; }
+.story-text { display: grid; gap: 6px; }
+.story-text textarea {
+  width: 100%; min-height: 9.5em; padding: 14px 16px; border: 2px solid var(--rule); border-radius: var(--r-md);
+  font: 400 17px/1.6 var(--font-body, inherit); color: var(--ink); background: rgba(255, 255, 255, 0.85); resize: vertical;
+}
+.story-text textarea:focus { border-color: var(--ink); outline: 3px solid var(--highlight); }
