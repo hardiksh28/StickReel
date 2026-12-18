@@ -16,7 +16,7 @@ export default {
     if (!url.pathname.startsWith('/api/')) return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found', { status: 404 });
 
     try {
-      if (url.pathname === '/api/health') return json({ ok: true, providers: activeProviders(env).map((p) => p.name), tts: !!env.GEMINI_API_KEY, payments: paymentsReady(env), price: env.PASS_PRICE_LABEL || '$2' }, 200, cors);
+      if (url.pathname === '/api/health') return json({ ok: true, providers: activeProviders(env).map((p) => p.name), tts: !!env.GEMINI_API_KEY, payments: paymentsReady(env), price: env.PASS_PRICE_LABEL || '$1' }, 200, cors);
       if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405, cors);
 
       const ip = request.headers.get('cf-connecting-ip') || (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'anon';

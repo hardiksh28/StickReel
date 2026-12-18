@@ -29,7 +29,7 @@ import { passActive, passInfo, refreshPass, formatExpiry } from './core/pass.js'
 const withPass = (p) => ({ ...p, watermark: passActive() ? !!p.watermarkWithPass : true });
 function watermarkToggle(target, onChange) {
   if (!passActive()) {
-    return h('p', { class: 'tiny pass-hint' }, 'Free exports show a "Made with StickReel" badge in the corner. ', h('a', { href: '/pricing.html' }, 'Remove it for $2 a week'), '.');
+    return h('p', { class: 'tiny pass-hint' }, 'Free exports show a "Made with StickReel" badge in the corner. ', h('a', { href: '/pricing.html' }, 'Remove it for $1 a week'), '.');
   }
   return toggle('Keep the "made with StickReel" tag', !!target.watermarkWithPass, (v) => { target.watermarkWithPass = v; onChange(); });
 }
@@ -716,7 +716,7 @@ function previewView() {
       h('h2', { class: 'side-title' }, 'Export'),
       passActive()
         ? h('p', { class: 'tiny pass-hint ok' }, `Week Pass active until ${formatExpiry(passInfo().exp)}. No watermark.`)
-        : h('p', { class: 'tiny pass-hint' }, 'Free exports show a "Made with StickReel" badge. ', h('a', { href: '/pricing.html' }, 'Remove it for $2 a week'), '.'),
+        : h('p', { class: 'tiny pass-hint' }, 'Free exports show a "Made with StickReel" badge. ', h('a', { href: '/pricing.html' }, 'Remove it for $1 a week'), '.'),
       qualitySel, exportBtn, bar, exportStatus, result,
       creditsFor(p).length ? h('div', { class: 'credits-box' },
         h('h3', { class: 'side-sub' }, 'Image credits'),

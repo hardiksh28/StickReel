@@ -7,7 +7,7 @@
 - **Six formats:** Explainer, Story time, A vs B, Myth vs fact, Top 5, Quiz.
 - **Interactive scenes:** quiz (answer cards, ticking countdown, reveal) and poll scenes, speech bubbles, and shareable watch links where viewers tap answers and get a score.
 - **Bring your own voice:** upload an ElevenLabs file or any recording; it's transcribed on-device (Whisper, word timestamps) and scenes and captions are locked to it.
-- **Week Pass ($2, Dodo Payments):** free exports carry a small tag; the pass removes it for 7 days. Stateless signed passes, no database. The AI writes a hook, a middle and an ending in the chosen format.
+- **Week Pass ($1, Dodo Payments):** free exports carry a small tag; the pass removes it for 7 days. Stateless signed passes, no database. The AI writes a hook, a middle and an ending in the chosen format.
 - **Edit everything:** every line, pose (16), face (7), prop (26), camera move and sound, with live scene previews. You can also ask the AI to rewrite a single scene.
 - **Characters:** one or two stick figures per scene, each with its own ink colour and an accessory (cap, glasses, bow, tie, crown, headphones, hair).
 - **3 looks:** Chalkboard, Paper Doodle, Neon Night. The accent colour comes from the topic.
@@ -50,10 +50,10 @@ Without a key, scripts come from a built-in template and the online voices show 
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Optional | Shared rate limiting across Vercel instances (free Upstash tier) |
 | `GEMINI_MODEL`, `GEMINI_TTS_MODEL`, `GEMINI_TTS_FALLBACK_MODEL` | Optional | Override model IDs if Google renames them (TTS defaults: `gemini-3.8-flash-tts`, then `gemini-3.8-flash-lite-tts`) |
 | `DODO_API_KEY` | For payments | Dodo Payments API key (Developer → API Keys) |
-| `DODO_PRODUCT_ID` | For payments | The one-time $2 "Week Pass" product's ID |
+| `DODO_PRODUCT_ID` | For payments | The one-time $1 "Week Pass" product's ID |
 | `PASS_SECRET` | For payments | Any long random string; signs the pass tokens. Changing it invalidates existing passes |
 | `DODO_MODE` | For payments | `test` (default) or `live` |
-| `PASS_PRICE_LABEL` | Optional | Price shown on the pricing page, default `$2` |
+| `PASS_PRICE_LABEL` | Optional | Price shown on the pricing page, default `$1` |
 
 3. Check `https://<your-app>/api/health`. It should say `"providers":["gemini"]` and `"tts":true`.
 
@@ -61,7 +61,7 @@ Vercel's Hobby plan is for non-commercial use. If you start charging, move to Ve
 
 ## Switch on payments (Dodo)
 
-1. In Dodo, create a **one-time** product called "Week Pass" priced at $2, and copy its product ID.
+1. In Dodo, create a **one-time** product called "Week Pass" priced at $1, and copy its product ID.
 2. In Vercel, add `DODO_API_KEY`, `DODO_PRODUCT_ID`, `PASS_SECRET` (e.g. run `openssl rand -hex 32`) and `DODO_MODE=test`. Redeploy.
 3. Buy a pass on `/pricing.html` with a Dodo test card. You should land back on the pricing page with "Your Week Pass is active".
 4. Switch to live keys and set `DODO_MODE=live`.
