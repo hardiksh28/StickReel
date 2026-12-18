@@ -50,3 +50,27 @@ test('automatic logo picks never take a near-miss brand', () => {
   assert.equal(pickAuto([{ title: 'OpenAI Gym', exact: false }, { title: 'OpenAI Logo 2015.svg' }], v).title, 'OpenAI Logo 2015.svg');
   assert.equal(pickAuto([{ title: 'Anthropic', exact: true }], { type: 'logo', query: 'Anthropic' }).title, 'Anthropic');
 });
+
+// ---- Skit mode
+import { partnerVoice } from '../src/core/tts.js';
+import { offlineScript } from '../src/core/offline.js';
+test('skit scenes keep who speaks and where, and drop a speaker without a second character', () => {
+  const s = normalizeScene({ narration: 'Hi', characters: [{}, {}], speaker: 1, set: 'office', camera: 'close-up' });
+  assert.equal(s.speaker, 1); assert.equal(s.set, 'office'); assert.equal(s.camera, 'close-up');
+  const one = normalizeScene({ narration: 'Hi', characters: [{}], speaker: 1, set: 'moon' });
+  assert.equal(one.speaker, 0); assert.equal(one.set, 'none');
+});
+test('the second voice contrasts with the first and stays in its family', () => {
+  assert.equal(partnerVoice('af_heart'), 'am_fenrir');
+  assert.equal(partnerVoice('am_michael'), 'af_bella');
+  assert.equal(partnerVoice('gm_Kore'), 'gm_Puck');
+  assert.equal(partnerVoice('gm_Puck'), 'gm_Leda');
+  assert.equal(partnerVoice('af_heart', 'bm_george'), 'bm_george');
+  assert.equal(partnerVoice('af_heart', 'af_heart'), 'am_fenrir');
+});
+test('the offline skit is a two-character dialogue in one place', () => {
+  const p = offlineScript({ topic: 'Saving money', length: 30, format: 'skit' });
+  assert.equal(p.format, 'skit');
+  assert.ok(p.scenes.every((s) => s.characters.length === 2 && s.set === 'living-room'));
+  assert.ok(p.scenes.some((s) => s.speaker === 1) && p.scenes.some((s) => s.speaker === 0));
+});

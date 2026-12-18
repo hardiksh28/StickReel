@@ -16,6 +16,7 @@
   - Online (Gemini 3.8 Flash TTS): Ananya, Meera, Priya, Isha, Kavya, Sunita, Arjun, Rohan, Vikram, Kabir, Aditya, Raghav. They speak Hindi, English and 100+ languages. The whole script is recorded in one take for consistent tone, split at the pauses, and checked for skipped lines.
   - Every voice is trimmed, EQ'd and compressed, and the music ducks under speech.
 - **Scene images:** add a PNG, JPG or WebP to any scene. Transparent PNGs become die-cut stickers, wide screenshots get a browser window, tall ones a phone frame, and photos a card styled for each theme. The narrator moves aside and points at it. Images stay on your device.
+- **Skit mode:** a short comedy sketch between two characters, told only in dialogue. Each line is spoken by one character in their own voice (a contrasting second voice is picked automatically, or choose one), with close-ups on the speaker, reaction shots, hard cuts and a drawn place (living room, office, classroom, street, park). Faces now show scared, smug, laughing and annoyed, with sweat drops, tears, anger marks and shock lines.
 - **Real images for your topic:** the AI marks scenes that should show a brand logo or a photo, and StickReel adds free-to-use ones automatically (logos from Simple Icons, CC0; photos from Wikimedia Commons, free licenses only). Search and swap them on any scene; credits that a license asks for are listed at export.
 - **Captions:** word-by-word, bottom or middle, three sizes. A progress bar, procedural music and sound effects are mixed in.
 - **Export:**

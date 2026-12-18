@@ -36,6 +36,20 @@ export function voiceFor(voice, language, text = '') {
   return voice;
 }
 
+/**
+ * The second character's voice in a dialogue: the one the user picked, or a contrasting one
+ * from the same family (a male voice next to a female one and the other way round), so two
+ * characters never sound like the same person.
+ */
+export function partnerVoice(voice, chosen) {
+  if (chosen && chosen !== voice && VOICES.some((v) => v.id === chosen && v.group !== 'none')) return chosen;
+  const v = VOICES.find((x) => x.id === voice);
+  if (!v || v.group === 'none') return voice;
+  const female = /female/.test(v.desc);
+  if (v.group === 'online') return female ? 'gm_Puck' : 'gm_Leda';
+  return female ? 'am_fenrir' : 'af_bella';
+}
+
 /** Rough speaking time a line needs, used to catch clips that dropped words. */
 export function expectedSeconds(text, language) {
   const words = text.split(/\s+/).filter(Boolean).length;

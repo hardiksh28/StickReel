@@ -8,10 +8,10 @@ import '@fontsource/atkinson-hyperlegible/700.css';
 import './styles/base.css';
 import './styles/app.css';
 import {
-  normalizeProject, normalizeScene, POSES, EXPRESSIONS, PROPS, CAMERAS, SFX, LENGTHS, ACCESSORIES, FORMATS, uid,
+  normalizeProject, normalizeScene, POSES, EXPRESSIONS, PROPS, CAMERAS, SFX, SETS, LENGTHS, ACCESSORIES, FORMATS, uid,
 } from './core/schema.js';
 import { generateScript, regenerateScene } from './core/scriptgen.js';
-import { VOICES, speak, onVoiceProgress, serverHealth, voiceName, loadVoiceModel } from './core/tts.js';
+import { VOICES, speak, onVoiceProgress, serverHealth, voiceName, loadVoiceModel, partnerVoice } from './core/tts.js';
 import { buildTimeline, estimateTimeline } from './core/timeline.js';
 import { toSRT } from './core/captions.js';
 import { renderFrame, layoutFor, ensureFonts } from './render/scene.js';
@@ -38,8 +38,8 @@ function watermarkToggle(target, onChange) {
 const PREFS_KEY = 'stickreel:prefs';
 const loadPrefs = () => { try { return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}'); } catch { return {}; } };
 const savePrefs = (d) => {
-  const { theme, length, language, aspect, voice, voiceSpeed, music, captions, watermarkWithPass, progress, endCard, cast, format, captionPosition, captionSize } = d;
-  try { localStorage.setItem(PREFS_KEY, JSON.stringify({ theme, length, language, aspect, voice, voiceSpeed, music, captions, watermarkWithPass, progress, endCard, cast, format, captionPosition, captionSize })); } catch { /* private mode */ }
+  const { theme, length, language, aspect, voice, voice2, voiceSpeed, music, captions, watermarkWithPass, progress, endCard, cast, format, captionPosition, captionSize } = d;
+  try { localStorage.setItem(PREFS_KEY, JSON.stringify({ theme, length, language, aspect, voice, voice2, voiceSpeed, music, captions, watermarkWithPass, progress, endCard, cast, format, captionPosition, captionSize })); } catch { /* private mode */ }
 };
 
 const state = {
@@ -65,6 +65,14 @@ function voiceOptions(current, language = 'en') {
   const device = h('optgroup', { label: 'On-device voices: English, private, free' }, ...VOICES.filter((v) => v.group === 'device').map(opt));
   const none = VOICES.filter((v) => v.group === 'none').map(opt);
   return language === 'hi' ? [online, device, ...none] : [device, online, ...none];
+}
+/** "Second voice" picker for dialogue: Auto picks a contrasting voice from the same family. */
+function voice2Select(p, onchange) {
+  const auto = voiceName(partnerVoice(p.voice));
+  const opts = voiceOptions(p.voice2 || '', p.language);
+  return h('div', { class: 'field' }, h('span', { class: 'label' }, 'Second character’s voice'),
+    h('select', { 'aria-label': 'Second character’s voice', onchange: (e) => onchange(e.target.value || null) },
+      h('option', { value: '', selected: !p.voice2 }, `Auto: ${auto}`), ...opts.filter((o) => o.tagName === 'OPTGROUP')));
 }
 window.__stickreel = { state, go: (s) => go(s) }; // debugging & automated tests
 
@@ -251,7 +259,8 @@ function ideaView() {
             ...voiceOptions(d.voice, d.language)),
           h('select', { 'aria-label': 'Voice speed', class: 'narrow', onchange: (e) => set({ voiceSpeed: +e.target.value }, false) },
             ...[[0.9, 'Slower'], [1, 'Normal'], [1.15, 'Faster']].map(([v, t]) => h('option', { value: v, selected: d.voiceSpeed === v }, t))),
-          h('button', { class: 'btn sm', onclick: previewVoice }, 'Hear it')))),
+          h('button', { class: 'btn sm', onclick: previewVoice }, 'Hear it'))),
+      d.format === 'skit' && d.voice !== 'none' ? voice2Select(d, (v) => set({ voice2: v }, false)) : null),
     voiceNote,
 
     h('details', { class: 'more' },
@@ -485,10 +494,12 @@ function scriptView() {
         h('div', { class: 'mini-grid' },
           h('label', { class: 'mini wide' }, h('span', {}, 'Big text'), h('input', { value: s.onScreenText, maxlength: 40, oninput: (e) => update({ onScreenText: e.target.value }) })),
           h('label', { class: 'mini wide' }, h('span', {}, 'Speech bubble (optional)'), h('input', { value: s.bubble || '', maxlength: 60, placeholder: 'Wait, what?!', oninput: (e) => update({ bubble: e.target.value }) })),
+          s.characters.length > 1 ? sel('Who says this line', String(s.speaker || 0), ['0', '1'], (v) => { update({ speaker: +v }); }, (o) => (o === '0' ? 'Left character' : 'Right character')) : null,
           ...s.characters.flatMap((c, k) => [
-            sel(k === 0 ? 'Narrator does' : 'Friend does', c.pose, POSES, (v) => updateChar(k, { pose: v })),
+            sel(s.characters.length > 1 ? (k === 0 ? 'Left character does' : 'Right character does') : 'Narrator does', c.pose, POSES, (v) => updateChar(k, { pose: v })),
             sel('Face', c.expression, EXPRESSIONS, (v) => updateChar(k, { expression: v })),
           ]),
+          sel('Place', s.set || 'none', SETS, (v) => update({ set: v }), (o) => (o === 'none' ? 'Plain background' : titleCase(o))),
           sel('Prop', s.prop, PROPS, (v) => update({ prop: v }), (o) => (o === 'none' ? 'No prop' : titleCase(o))),
           sel('Camera', s.camera, CAMERAS, (v) => update({ camera: v })),
           sel('Sound', s.sfx, SFX, (v) => update({ sfx: v }), (o) => (o === 'none' ? 'Silent' : titleCase(o)))),
@@ -529,6 +540,7 @@ function scriptView() {
       chipGroup('Shape', p.aspect, [['9:16', '9:16'], ['16:9', '16:9'], ['1:1', '1:1']], (v) => set({ aspect: v })),
       vo ? voiceoverPanel(p) : h('div', { class: 'field' }, h('span', { class: 'label' }, 'Voice'),
         h('select', { 'aria-label': 'Voice', onchange: (e) => set({ voice: e.target.value }) }, ...voiceOptions(p.voice, p.language))),
+      !vo && p.voice !== 'none' && p.scenes.some((x) => x.characters.length > 1 && x.speaker === 1) ? voice2Select(p, (v) => set({ voice2: v })) : null,
       chipGroup('Captions', p.captions ? p.captionPosition : 'off', [['bottom', 'Bottom'], ['middle', 'Middle'], ['off', 'Off']],
         (v) => set(v === 'off' ? { captions: false } : { captions: true, captionPosition: v })),
       p.captions ? chipGroup('Caption size', p.captionSize, [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']], (v) => set({ captionSize: v })) : null,

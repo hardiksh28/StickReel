@@ -26,6 +26,12 @@ export const POSE_FNS = {
   surprised: (t) => pose({ lua: -0.55, lfa: -2.35, rua: 0.55, rfa: 2.35, lift: Math.max(0, S(t * 8)) * 12 * Math.exp(-t * 2) }),
   thumbsup: (t) => pose({ rua: 0.65, rfa: 1.55 + 0.05 * S(t * 5), lua: -0.2, tilt: -0.08, thumb: true }),
   present: (t) => pose({ lua: -1.2 - 0.05 * S(t * 2), lfa: -0.35, rua: 1.2 + 0.05 * S(t * 2), rfa: 0.35, tilt: 0.04 * S(t * 1.5) }),
+  // Hands up by the face, knees bent, the whole body trembling.
+  scared: (t) => pose({ lua: -1.05 + 0.05 * S(t * 37), lfa: 3.55, rua: 1.05 - 0.05 * S(t * 41), rfa: -3.55, lth: -0.28, lsh: 0.45, rth: 0.28, rsh: -0.45, lean: 0.03 * S(t * 47), tilt: -0.08 }),
+  // Leaning back, one hand on the belly, bouncing with each laugh.
+  laugh: (t) => { const b = Math.abs(S(t * 13)); return pose({ lean: -0.1 - 0.04 * b, tilt: -0.22 - 0.06 * b, lua: -0.45, lfa: -1.75, rua: 0.95 + 0.25 * b, rfa: 1.1, lift: b * 7 }); },
+  // Arms folded across the chest: unimpressed, smug or waiting.
+  crossarms: (t) => pose({ lua: -0.42, lfa: 2.45, rua: 0.42, rfa: -2.45, tilt: 0.12 + 0.03 * S(t * 1.2), lth: -0.16, rth: 0.16 }),
 };
 
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -71,7 +77,9 @@ function hash(n) { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x 
  * @param o { x, groundY, scale, pose, expression, mouth (0..1), ink, accent, t, style, seed }
  */
 export function drawStickman(ctx, o) {
-  const { x, groundY, scale: k, pose: p, ink, t, style, seed = 0 } = o;
+  const { groundY, scale: k, pose: p, ink, t, style, seed = 0 } = o;
+  // Scared figures shiver a little on top of their pose.
+  const x = o.x + (o.expression === 'scared' ? Math.sin(t * 61 + seed) * 2.6 * k : 0);
   const J = solve(p);
   // Ground the figure: lowest foot touches the floor, then apply jump lift.
   const footY = Math.max(J.lFoot[1], J.rFoot[1]);
@@ -147,56 +155,126 @@ export function drawStickman(ctx, o) {
   ctx.beginPath(); ctx.arc(hx, hy, hr, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = ink; ctx.lineWidth = lw; ctx.stroke();
   ctx.shadowBlur = 0;
-  drawFace(ctx, hx, hy, hr, o.expression, o.mouth || 0, ink, t, p.tilt, o.accent);
+  drawFace(ctx, hx, hy, hr, o.expression, o.mouth || 0, ink, t + seed * 0.37, p.tilt, o.accent, o.gaze || 0, style.headFill);
   if (o.accessory && o.accessory !== 'none') drawAccessory(ctx, o.accessory, pts, hr, p.tilt, ink, o.accent, k);
   ctx.restore();
   return pts;
 }
 
-function drawFace(ctx, x, y, r, expr, mouth, ink, t, tilt, accent) {
+// Faces carry most of the emotion in a skit, so each expression changes the eyes, brows and mouth,
+// and some add a little cartoon effect (sweat drops, a tear, an anger mark, shock lines).
+// gaze: -1 looks screen-left, +1 looks screen-right.
+function drawFace(ctx, x, y, r, expr, mouth, ink, t, tilt, accent, gaze = 0, headFill = '#fff') {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(-tilt * 0.6);
-  ctx.fillStyle = ink; ctx.strokeStyle = ink; ctx.lineWidth = r * 0.09; ctx.lineCap = 'round';
+  ctx.fillStyle = ink; ctx.strokeStyle = ink; ctx.lineWidth = r * 0.09; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   const ex = r * 0.36, ey = -r * 0.12, er = r * 0.1;
-  const blink = (t % 3.7) < 0.12;
-  const eye = (sx, wink) => {
-    if (blink || wink) { ctx.beginPath(); ctx.moveTo(sx - er, ey); ctx.lineTo(sx + er, ey); ctx.stroke(); return; }
-    ctx.beginPath();
-    ctx.arc(sx, ey, expr === 'surprised' ? er * 1.4 : er, 0, Math.PI * 2); ctx.fill();
-  };
-  eye(-ex, false); eye(ex, expr === 'wink');
+  const blink = (t % 3.7) < 0.12 && expr !== 'scared' && expr !== 'surprised';
+  const look = gaze * er * 0.55;
+  const big = expr === 'scared' || expr === 'surprised';
+  const dot = (sx, rad) => { ctx.beginPath(); ctx.arc(sx, ey, rad, 0, Math.PI * 2); ctx.fill(); };
+  const line = (x1, y1, x2, y2) => { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); };
 
-  // brows
+  // ---- eyes
+  for (const side of [-1, 1]) {
+    const sx = side * ex;
+    if (blink || (expr === 'wink' && side === 1)) { line(sx - er, ey, sx + er, ey); continue; }
+    if (expr === 'laughing') { // squeezed shut: ^ ^
+      ctx.beginPath(); ctx.moveTo(sx - er * 1.2, ey + er * 0.5); ctx.lineTo(sx, ey - er * 0.7); ctx.lineTo(sx + er * 1.2, ey + er * 0.5); ctx.stroke(); continue;
+    }
+    if (big) { // wide eyes: white with a small pupil (a jittery one when scared)
+      const R = er * (expr === 'scared' ? 2.1 : 1.9);
+      ctx.save(); ctx.fillStyle = '#ffffff'; ctx.lineWidth = r * 0.07;
+      ctx.beginPath(); ctx.ellipse(sx, ey - er * 0.2, R * 0.85, R, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
+      const j = expr === 'scared' ? Math.sin(t * 53 + side) * er * 0.25 : 0;
+      ctx.save(); ctx.fillStyle = '#14161c';
+      ctx.beginPath(); ctx.arc(sx + look * 1.4 + j, ey - er * 0.1, er * (expr === 'scared' ? 0.45 : 0.6), 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      continue;
+    }
+    dot(sx + look, er);
+    if (expr === 'smug' || expr === 'annoyed') { // heavy lid over the top half of the eye
+      ctx.save(); ctx.fillStyle = headFill;
+      ctx.beginPath(); ctx.rect(sx + look - er * 1.3, ey - er * 1.3, er * 2.6, er * (expr === 'smug' ? 1.25 : 1.1)); ctx.fill(); ctx.restore();
+      line(sx - er * 1.4, ey - er * 0.1, sx + er * 1.4, ey - er * (expr === 'smug' ? 0.3 : 0.05));
+    }
+  }
+
+  // ---- brows
   ctx.beginPath();
+  const by = ey - er * (big ? 3.6 : 2.4);
   if (expr === 'angry') { ctx.moveTo(-ex - er * 1.6, ey - er * 2.6); ctx.lineTo(-ex + er * 1.4, ey - er * 1.6); ctx.moveTo(ex + er * 1.6, ey - er * 2.6); ctx.lineTo(ex - er * 1.4, ey - er * 1.6); }
-  else if (expr === 'sad') { ctx.moveTo(-ex - er * 1.4, ey - er * 1.6); ctx.lineTo(-ex + er * 1.4, ey - er * 2.6); ctx.moveTo(ex + er * 1.4, ey - er * 1.6); ctx.lineTo(ex - er * 1.4, ey - er * 2.6); }
+  else if (expr === 'sad' || expr === 'scared') { ctx.moveTo(-ex - er * 1.4, by + er * 0.6); ctx.lineTo(-ex + er * 1.4, by - er * 0.5); ctx.moveTo(ex + er * 1.4, by + er * 0.6); ctx.lineTo(ex - er * 1.4, by - er * 0.5); }
   else if (expr === 'thinking') { ctx.moveTo(ex - er * 1.4, ey - er * 2.9); ctx.lineTo(ex + er * 1.4, ey - er * 2.4); }
-  else if (expr === 'surprised') { ctx.moveTo(-ex - er * 1.3, ey - er * 3); ctx.quadraticCurveTo(-ex, ey - er * 3.8, -ex + er * 1.3, ey - er * 3); ctx.moveTo(ex - er * 1.3, ey - er * 3); ctx.quadraticCurveTo(ex, ey - er * 3.8, ex + er * 1.3, ey - er * 3); }
+  else if (expr === 'surprised') { for (const sx of [-ex, ex]) { ctx.moveTo(sx - er * 1.3, by); ctx.quadraticCurveTo(sx, by - er * 0.9, sx + er * 1.3, by); } }
+  else if (expr === 'smug') { ctx.moveTo(-ex - er * 1.3, ey - er * 2); ctx.lineTo(-ex + er * 1.3, ey - er * 2); ctx.moveTo(ex - er * 1.3, ey - er * 2.6); ctx.quadraticCurveTo(ex, ey - er * 3.4, ex + er * 1.3, ey - er * 2.7); }
+  else if (expr === 'annoyed') { ctx.moveTo(-ex - er * 1.4, ey - er * 2.1); ctx.lineTo(-ex + er * 1.4, ey - er * 1.8); ctx.moveTo(ex + er * 1.4, ey - er * 2.1); ctx.lineTo(ex - er * 1.4, ey - er * 1.8); }
+  else if (expr === 'laughing' || expr === 'happy') { for (const sx of [-ex, ex]) { ctx.moveTo(sx - er * 1.2, ey - er * 2.3); ctx.quadraticCurveTo(sx, ey - er * 2.9, sx + er * 1.2, ey - er * 2.3); } }
   ctx.stroke();
 
-  // mouth
+  // ---- mouth (talking overrides the resting shape, but keeps the mood)
   const my = r * 0.38, mw = r * 0.34;
   ctx.beginPath();
-  if (mouth > 0.05) {
-    ctx.ellipse(0, my, mw * 0.7, r * 0.06 + r * 0.2 * mouth, 0, 0, Math.PI * 2); ctx.fill();
+  if (expr === 'laughing') {
+    const open = 0.75 + 0.25 * Math.abs(Math.sin(t * 13));
+    ctx.moveTo(-mw, my - r * 0.06); ctx.lineTo(mw, my - r * 0.06);
+    ctx.quadraticCurveTo(mw * 0.9, my + r * 0.32 * open, 0, my + r * 0.34 * open);
+    ctx.quadraticCurveTo(-mw * 0.9, my + r * 0.32 * open, -mw, my - r * 0.06); ctx.fill();
+  } else if (mouth > 0.05) {
+    const wide = expr === 'scared' || expr === 'surprised' ? 0.55 : expr === 'happy' ? 0.85 : 0.7;
+    ctx.ellipse(0, my, mw * wide, r * 0.06 + r * 0.2 * mouth, 0, 0, Math.PI * 2); ctx.fill();
   } else if (expr === 'happy' || expr === 'wink') {
     ctx.arc(0, my - r * 0.12, mw, 0.2 * Math.PI, 0.8 * Math.PI); ctx.stroke();
   } else if (expr === 'sad') {
     ctx.arc(0, my + r * 0.18, mw * 0.8, 1.2 * Math.PI, 1.8 * Math.PI); ctx.stroke();
   } else if (expr === 'surprised') {
-    ctx.ellipse(0, my, r * 0.13, r * 0.17, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.ellipse(0, my + r * 0.04, r * 0.13, r * 0.19, 0, 0, Math.PI * 2); ctx.fill();
+  } else if (expr === 'scared') { // wobbly open grimace
+    ctx.moveTo(-mw * 0.8, my);
+    for (let i = 1; i <= 6; i++) ctx.lineTo(-mw * 0.8 + (mw * 1.6 * i) / 6, my + (i % 2 ? -1 : 1) * r * 0.05);
+    ctx.stroke();
   } else if (expr === 'angry') {
     ctx.moveTo(-mw * 0.7, my + r * 0.05); ctx.lineTo(mw * 0.7, my - r * 0.02); ctx.stroke();
   } else if (expr === 'thinking') {
     ctx.moveTo(-mw * 0.5, my); ctx.quadraticCurveTo(0, my + r * 0.06, mw * 0.6, my - r * 0.08); ctx.stroke();
+  } else if (expr === 'smug') { // lopsided smirk
+    ctx.moveTo(-mw * 0.6, my + r * 0.02); ctx.quadraticCurveTo(mw * 0.2, my + r * 0.1, mw * 0.75, my - r * 0.12); ctx.stroke();
+  } else if (expr === 'annoyed') {
+    ctx.moveTo(-mw * 0.5, my + r * 0.04); ctx.lineTo(mw * 0.5, my + r * 0.04); ctx.stroke();
   } else {
     ctx.moveTo(-mw * 0.6, my); ctx.lineTo(mw * 0.6, my); ctx.stroke();
   }
-  // blush for happy
-  if ((expr === 'happy' || expr === 'wink') && accent) {
-    ctx.globalAlpha = 0.35; ctx.fillStyle = accent;
+
+  // ---- blush
+  if ((expr === 'happy' || expr === 'wink' || expr === 'laughing') && accent) {
+    ctx.save(); ctx.globalAlpha = 0.35; ctx.fillStyle = accent;
     ctx.beginPath(); ctx.ellipse(-r * 0.58, r * 0.18, r * 0.14, r * 0.08, 0, 0, Math.PI * 2); ctx.ellipse(r * 0.58, r * 0.18, r * 0.14, r * 0.08, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  // ---- cartoon effects
+  const drop = (dx, dy, s, phase) => { // a sweat drop that slides down and restarts
+    const p = ((t * 0.9 + phase) % 1);
+    const yy = dy + p * r * 0.35;
+    ctx.save(); ctx.globalAlpha = 1 - p * 0.6; ctx.fillStyle = '#7fd0ff'; ctx.strokeStyle = ink; ctx.lineWidth = r * 0.04;
+    ctx.beginPath(); ctx.moveTo(dx, yy - s * 1.6); ctx.quadraticCurveTo(dx + s, yy, dx, yy + s * 0.9); ctx.quadraticCurveTo(dx - s, yy, dx, yy - s * 1.6); ctx.fill(); ctx.stroke(); ctx.restore();
+  };
+  if (expr === 'scared') { drop(r * 0.95, -r * 0.55, r * 0.16, 0); drop(-r * 0.92, -r * 0.2, r * 0.12, 0.5); }
+  if (expr === 'annoyed') drop(r * 0.98, -r * 0.5, r * 0.15, 0.2);
+  if (expr === 'sad') { // a tear
+    ctx.save(); ctx.fillStyle = '#7fd0ff'; const p = (t * 0.7) % 1;
+    ctx.globalAlpha = 1 - p; ctx.beginPath(); ctx.ellipse(-ex - er * 0.4, ey + er * 1.6 + p * r * 0.5, er * 0.45, er * 0.7, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  }
+  if (expr === 'angry') { // throbbing anger mark
+    const s = r * 0.22 * (1 + 0.15 * Math.sin(t * 9));
+    ctx.save(); ctx.translate(r * 0.78, -r * 0.82); ctx.strokeStyle = '#ff4d4d'; ctx.lineWidth = r * 0.07;
+    for (const [a, b] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { ctx.beginPath(); ctx.moveTo(a * s * 0.25, b * s); ctx.quadraticCurveTo(a * s * 0.25, b * s * 0.25, a * s, b * s * 0.25); ctx.stroke(); }
+    ctx.restore();
+  }
+  if (expr === 'surprised') { // shock lines above the head
+    ctx.save(); ctx.lineWidth = r * 0.07; const pulse = 1 + 0.12 * Math.sin(t * 14);
+    for (const a of [-0.55, 0, 0.55]) { const ca = Math.sin(a), sa = -Math.cos(a); line(ca * r * 1.25, sa * r * 1.25, ca * r * 1.25 * 1.35 * pulse, sa * r * 1.25 * 1.35 * pulse); }
+    ctx.restore();
   }
   ctx.restore();
 }

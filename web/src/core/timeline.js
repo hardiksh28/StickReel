@@ -1,5 +1,5 @@
 // Turns a project + voice clips into an absolute timeline the renderer and mixer share.
-import { speak, wordTimings, speakScriptOnline, cacheClip, voiceFor, expectedSeconds, VOICES } from './tts.js';
+import { speak, wordTimings, speakScriptOnline, cacheClip, voiceFor, expectedSeconds, partnerVoice, VOICES } from './tts.js';
 
 const voiceDesc = (id) => VOICES.find((v) => v.id === id)?.desc || '';
 import { getAudio } from '../store/db.js';
@@ -42,6 +42,9 @@ export async function buildTimeline(project, { onProgress } = {}) {
   // Hindi (or any Devanagari) can't be spoken by the English on-device voices: use an online voice instead.
   const fixedVoice = voiceFor(project.voice, project.language, project.scenes.map((x) => x.narration).join(' '));
   if (fixedVoice !== project.voice) project = { ...project, voice: fixedVoice };
+  // In dialogue, lines said by the second character use the second voice (same family: online or on-device).
+  const voice2 = voiceFor(partnerVoice(project.voice, project.voice2), project.language, project.scenes.map((x) => x.narration).join(' '));
+  const sceneVoice = (i) => (project.scenes[i].speaker === 1 && project.scenes[i].characters.length > 1 ? voice2 : project.voice);
   if (project.voiceover) {
     onProgress?.(0.2, 'Loading your voiceover');
     const blob = await getAudio(project.voiceover.id);
@@ -59,28 +62,29 @@ export async function buildTimeline(project, { onProgress } = {}) {
   const clips = new Array(n).fill(null);
   let done = 0, next = 0, failed = 0, quotaHit = false;
   // When the free online quota is gone, English falls back to a matching on-device voice; Hindi has none.
-  const deviceFallback = () => (project.language === 'hi' ? null : /male\b/.test(voiceDesc(project.voice)) && !/female/.test(voiceDesc(project.voice)) ? 'am_michael' : 'af_heart');
+  const deviceFallback = (v = project.voice) => (project.language === 'hi' ? null : /male\b/.test(voiceDesc(v)) && !/female/.test(voiceDesc(v)) ? 'am_michael' : 'af_heart');
   const worker = async () => {
     while (next < n) {
       const i = next++;
       try {
         const text = project.scenes[i].narration;
+        const own = sceneVoice(i);
         // Busy/5xx errors from the online voice are usually momentary: try up to 3 times with backoff.
         // A used-up quota is not: stop asking and fall back.
         for (let attempt = 0; ; attempt++) {
-          const v = quotaHit && project.voice.startsWith('gm_') ? deviceFallback() : project.voice;
+          const v = quotaHit && own.startsWith('gm_') ? deviceFallback(own) : own;
           if (!v) throw new Error('free online-voice limit reached');
           try { clips[i] = await speak(text, v, project.voiceSpeed || 1, project.language, project.format); break; }
           catch (e) {
             if (e.quota) { if (!quotaHit) console.info('[timeline] online voice quota used up, falling back'); quotaHit = true; continue; }
-            if (attempt >= 2 || !project.voice.startsWith('gm_')) throw e;
+            if (attempt >= 2 || !own.startsWith('gm_')) throw e;
             console.info(`[timeline] scene ${i + 1} voice busy, retrying (${e.message})`);
             await new Promise((r) => setTimeout(r, 1500 * (attempt + 1) + Math.random() * 500));
           }
         }
-        if (clips[i] && !quotaHit && project.voice.startsWith('gm_') && clips[i].samples.length / clips[i].sampleRate < expectedSeconds(text, project.language) * 0.45) {
+        if (clips[i] && !quotaHit && own.startsWith('gm_') && clips[i].samples.length / clips[i].sampleRate < expectedSeconds(text, project.language) * 0.45) {
           // retry once with a tiny change so it isn't served from cache
-          const again = await speak(`${text} `, project.voice, project.voiceSpeed || 1, project.language, project.format);
+          const again = await speak(`${text} `, own, project.voiceSpeed || 1, project.language, project.format);
           if (again && again.samples.length > clips[i].samples.length) clips[i] = again;
         }
       }
@@ -88,22 +92,25 @@ export async function buildTimeline(project, { onProgress } = {}) {
       onProgress?.(++done / n, `Voicing scene ${done} of ${n}`);
     }
   };
-  if (project.voice?.startsWith('gm_') && n > 1) {
-    // Online voices: record the whole script in one take for consistent tone (and one request).
-    onProgress?.(0.1, 'Recording the voice…');
+  // Online voices: record each voice's lines in one take, for a consistent tone (and fewer requests).
+  const groups = new Map();
+  for (let i = 0; i < n; i++) { const v = sceneVoice(i); if (v?.startsWith('gm_')) groups.set(v, [...(groups.get(v) || []), i]); }
+  for (const [v, idx] of groups) {
+    if (idx.length < 2 || quotaHit) continue;
+    onProgress?.(0.1, groups.size > 1 ? 'Recording the voices…' : 'Recording the voice…');
     try {
-      const texts = project.scenes.map((x) => x.narration);
-      const pieces = await speakScriptOnline(texts, project.voice, project.language, project.format);
+      const texts = idx.map((i) => project.scenes[i].narration);
+      const pieces = await speakScriptOnline(texts, v, project.language, project.format);
       if (pieces) {
         // Completeness check: a piece far shorter than its words need means the voice skipped something.
         // Keep the good pieces; anything suspicious is re-recorded on its own below.
         const total = pieces.reduce((a, c) => a + c.samples.length / c.sampleRate, 0);
         const need = texts.reduce((a, t) => a + expectedSeconds(t, project.language), 0);
         if (total < need * 0.55) console.info('[timeline] one take looks incomplete, voicing scene by scene');
-        else pieces.forEach((clip, i) => {
+        else pieces.forEach((clip, k) => {
           const dur = clip.samples.length / clip.sampleRate;
-          if (dur >= expectedSeconds(texts[i], project.language) * 0.45) cacheClip(texts[i], project.voice, project.voiceSpeed || 1, clip);
-          else console.info(`[timeline] scene ${i + 1} sounded incomplete, re-recording it`);
+          if (dur >= expectedSeconds(texts[k], project.language) * 0.45) cacheClip(texts[k], v, project.voiceSpeed || 1, clip);
+          else console.info(`[timeline] scene ${idx[k] + 1} sounded incomplete, re-recording it`);
         });
       } else console.info('[timeline] one-take split not reliable, voicing scene by scene');
     } catch (e) { if (e.quota) quotaHit = true; console.warn('[timeline] one-take voice failed, voicing scene by scene:', e.message); }

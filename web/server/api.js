@@ -2,7 +2,7 @@
 //   1) serves the built web app as static assets, and
 //   2) turns topics into scene-by-scene stickman scripts via a chain of FREE LLM tiers.
 // Provider order is configurable; any provider without a key is skipped.
-import { POSES, EXPRESSIONS, PROPS, CAMERAS, SFX } from '../src/core/schema.js';
+import { POSES, EXPRESSIONS, PROPS, CAMERAS, SFX, SETS } from '../src/core/schema.js';
 import ICONS from './simple-icons.js';
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
@@ -53,7 +53,7 @@ async function handleScript(body, env, ctx, cors) {
   const format = FORMAT_RULES[body.format] ? body.format : 'explainer';
 
   // Cache identical requests for a day: saves free quota when many users try the same example topic.
-  const cacheKey = new Request(`https://cache.stickreel/script?${new URLSearchParams({ topic: topic.toLowerCase(), length, language, tone, format, v: '2' })}`);
+  const cacheKey = new Request(`https://cache.stickreel/script?${new URLSearchParams({ topic: topic.toLowerCase(), length, language, tone, format, v: '3' })}`);
   const cache = typeof caches !== 'undefined' && caches.default ? caches.default : null; // Cloudflare only
   const hit = cache ? await cache.match(cacheKey) : null;
   if (hit) return new Response(hit.body, { headers: { ...JSON_HEADERS, ...cors, 'x-cache': 'HIT' } });
@@ -224,6 +224,7 @@ const TTS_FORMAT = {
   top5: ' Use punchy countdown energy.',
   myth: ' Sound playful and a little surprised when busting each myth.',
   versus: ' Sound fair and curious, like a friendly debate host.',
+  skit: ' Act the line like a character in a short comedy sketch: casual, expressive and natural, with comic timing. Never sound like a narrator.',
 };
 
 const ttsCooldown = new Map(); // model -> time its free quota is expected back (per server instance)
@@ -293,6 +294,7 @@ const FORMAT_RULES = {
   versus: 'A vs B. Use TWO characters in most scenes (left = option A, right = option B). Compare fairly, end with a verdict.',
   myth: 'MYTH vs FACT. Bust 2-3 common myths, each with a short correct fact. Use facepalm / cross / check props.',
   top5: 'TOP 5 COUNTDOWN. Hook, then items #5 down to #1 (onScreenText "#5" ... "#1"), then a short payoff.',
+  skit: 'SKIT. A short, relatable comedy sketch between TWO characters about the topic, told only through their dialogue (no narrator). EVERY scene has both characters (left and right) and a "speaker" (0 = left character, 1 = right character); the narration is exactly what that character says out loud, 1 short sentence, and the speakers mostly alternate. Structure: an everyday setup, the situation escalates, then a surprising, funny twist or punchline in the last 1-2 scenes. The topic must still come through clearly (one real, correct idea or tip). Pick one "set" for the whole skit (the same in every scene). Camera: "static" for the opening wide shot, then mostly "close-up" on the speaker, with a "reaction" shot (the listener\'s face) right before or after the punchline. Faces must be big and clear: use scared, smug, laughing, annoyed, surprised, angry, happy. onScreenText: only on scene 1 (a 2-4 word hook), empty in all other scenes. No props unless one is part of the joke. No "interactive". End on the punchline; a follow call is optional and must be in character.',
   quiz: 'QUIZ. Hook, then 3-4 scenes that each have an "interactive" quiz (4 options, one correct, seconds 5). The narration reads the question but NEVER says the answer; the FOLLOWING scene\'s narration reveals and explains it in one line before asking the next. End with a score-yourself payoff and a follow call.',
 };
 
@@ -312,6 +314,8 @@ Schema:
       "camera": one of ${JSON.stringify(CAMERAS)},
       "sfx": one of ${JSON.stringify(SFX)},
       "bubble": optional speech-bubble text, max 6 words, said by the first character (use in at most 2 scenes),
+      "speaker": 0 | 1 — with two characters, which one says the narration (0 = first, 1 = second); default 0,
+      "set": one of ${JSON.stringify(SETS)} — a drawn place behind the characters; use it for skits and stories, otherwise "none",
       "interactive": optional {"kind": "quiz" | "poll", "question": string (max 60 chars), "options": 2-4 short strings, "answer": index of the correct option (quiz only), "seconds": 5},
       "visual": optional {"type": "logo" | "photo", "query": string} — a real image shown next to the stickman
     }
@@ -319,6 +323,7 @@ Schema:
 }
 
 Rules:
+- The Format given in the request wins over any rule below that it disagrees with.
 - Scene 1 is a HOOK: a surprising question or bold claim, max 12 words, camera "zoom-in".
 - Middle scenes tell a mini story with a stickman protagonist and deliver 2-4 concrete, correct facts or steps.
 - Last scene is the PAYOFF: a satisfying takeaway plus a short call to follow.
@@ -473,6 +478,8 @@ export function sanitizeScene(s = {}) {
     camera: oneOf(s.camera, CAMERAS, 'static'),
     sfx: oneOf(s.sfx, SFX, 'none'),
     ...(s.bubble ? { bubble: clip(s.bubble, 60) } : {}),
+    ...(chars.length > 1 && +s.speaker === 1 ? { speaker: 1 } : {}),
+    ...(SETS.includes(s.set) && s.set !== 'none' ? { set: s.set } : {}),
     ...(sanitizeInteractive(s.interactive) ? { interactive: sanitizeInteractive(s.interactive) } : {}),
     ...(sanitizeVisual(s.visual) && !s.interactive ? { visual: sanitizeVisual(s.visual) } : {}),
   };

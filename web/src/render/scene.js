@@ -7,6 +7,7 @@ import { sceneAt } from '../core/timeline.js';
 import { ASPECTS } from '../core/schema.js';
 import { chunkWords } from '../core/captions.js';
 import { drawSceneImage, imageLayout, hasImage } from './images.js';
+import { drawSet } from './sets.js';
 
 const FONT = 'Kalam, "Comic Sans MS", "Noto Sans Devanagari", sans-serif';
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -38,9 +39,16 @@ function wrapLines(ctx, text, maxW) {
   return lines;
 }
 
-function cameraTransform(ctx, cam, local, dur, W, H, seed) {
+function cameraTransform(ctx, cam, local, dur, W, H, seed, focus) {
   const p = clamp01(local / Math.max(0.5, dur));
   let s = 1, tx = 0, ty = 0;
+  if ((cam === 'close-up' || cam === 'reaction') && focus) {
+    // A hard cut to one face, with a slow push-in. The face lands a little above the middle,
+    // clear of the captions at the bottom.
+    const z = (H > W ? 2.5 : 2.2) * (1 + 0.05 * easeInOut(p));
+    ctx.translate(W / 2, H * (H > W ? 0.42 : 0.4)); ctx.scale(z, z); ctx.translate(-focus[0], -focus[1]);
+    return;
+  }
   if (cam === 'zoom-in') s = 1 + 0.09 * easeInOut(p);
   else if (cam === 'zoom-out') s = 1.09 - 0.09 * easeInOut(p);
   else if (cam === 'pan-left') { s = 1.06; tx = W * 0.03 * (1 - 2 * p); }
@@ -133,9 +141,6 @@ export function renderFrame(ctx, project, timeline, t, opts = {}) {
   ctx.clearRect(0, 0, L.W, L.H);
   theme.bg(ctx, L.W, L.H, t, hue);
 
-  ctx.save();
-  cameraTransform(ctx, s.camera, local, dur, L.W, L.H, seg.index);
-
   // characters (slightly smaller and further apart when two share the frame)
   const duo = s.characters.length > 1;
   const quiz = !!s.interactive;
@@ -143,6 +148,19 @@ export function renderFrame(ctx, project, timeline, t, opts = {}) {
   const IL = img ? imageLayout(L, duo) : null;
   const kChar = quiz ? L.k * 0.6 : (duo ? L.k * 0.86 : L.k) * (IL ? IL.kMul : 1);
   const sideX = sceneSideX(L, s);
+  const speaker = duo && s.speaker === 1 ? 1 : 0;
+  // Close-up frames the speaker's face; a reaction shot frames the other character.
+  let focus = null;
+  if ((s.camera === 'close-up' || s.camera === 'reaction') && !quiz) {
+    const who = s.camera === 'reaction' && duo ? 1 - speaker : speaker;
+    const c = s.characters[who] || s.characters[0];
+    focus = [sideX[c.side], L.groundY - FIGURE_HEIGHT * kChar * 0.78];
+  }
+
+  ctx.save();
+  cameraTransform(ctx, s.camera, local, dur, L.W, L.H, seg.index, focus);
+  drawSet(ctx, s.set, L, theme, t, accent);
+
   // A user image sits behind the presenter, who turns to point at it.
   if (img) drawSceneImage(ctx, img, IL.box, { local, dur, t, theme, accent, unit: L.W / 1080 });
   let mainPts = null;
@@ -157,10 +175,12 @@ export function renderFrame(ctx, project, timeline, t, opts = {}) {
     const x = local < 0.45 ? prevX + (sideX[c.side] - prevX) * easeInOut(local / 0.45) : sideX[c.side];
     const pts = drawStickman(ctx, {
       x, groundY: L.groundY, scale: kChar, pose: p, expression: c.expression,
-      mouth: i === 0 ? mouth : 0, ink: c.color || project.cast?.[i]?.color || inks[i % 2], accent, t, style: theme.style, seed: i * 101,
+      mouth: i === speaker ? mouth : 0, ink: c.color || project.cast?.[i]?.color || inks[i % 2], accent, t, style: theme.style, seed: i * 101,
+      // two characters look at each other; a presenter looks toward the image
+      gaze: duo ? (c.side === 'right' ? -1 : 1) : img ? 1 : 0,
       accessory: project.cast?.[i]?.accessory,
     });
-    if (i === 0) mainPts = pts;
+    if (i === speaker) mainPts = pts;
   });
 
   // prop floats beside the main character, pops in (hidden while answer cards are up)
@@ -175,14 +195,14 @@ export function renderFrame(ctx, project, timeline, t, opts = {}) {
   }
   ctx.restore();
 
-  if (s.bubble && mainPts) drawBubble(ctx, s.bubble, mainPts.head, L, theme, local, kChar);
+  if (s.bubble && mainPts && !focus) drawBubble(ctx, s.bubble, mainPts.head, L, theme, local, kChar);
   if (quiz) drawInteractive(ctx, seg, t, L, theme, accent, opts.picks?.[seg.index]);
   drawTitle(ctx, quiz && s.interactive.question ? s.interactive.question : s.onScreenText, local, L, theme, accent, seg.index === 0);
   if (project.captions) drawCaptions(ctx, seg, t, L, theme, accent);
   if (project.endCard && seg.index === timeline.scenes.length - 1) drawEndCard(ctx, t - (seg.speechEnd + 0.35), L, theme, accent);
 
-  // scene wipe transition
-  if (seg.index > 0 && local < 0.22) {
+  // scene wipe transition (skits cut straight between shots, like a show)
+  if (seg.index > 0 && local < 0.22 && project.format !== 'skit') {
     const p = easeInOut(local / 0.22);
     ctx.fillStyle = accent; ctx.globalAlpha = 0.9;
     ctx.fillRect(L.W * p, 0, L.W * 0.08, L.H);

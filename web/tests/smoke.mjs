@@ -83,6 +83,36 @@ try {
     await ctx.close();
   });
 
+  await step('skit format: two characters, two voices, close-ups', async () => {
+    const wav = makeWav(0.5);
+    const ctx = await browser.newContext();
+    const p5 = await ctx.newPage();
+    p5.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    const asked = [];
+    await p5.route('**/api/health', (r) => r.fulfill({ json: { ok: true, providers: [], tts: true } }));
+    await p5.route('**/api/script', (r) => r.fulfill({ status: 503, json: { error: 'offline' } }));
+    await p5.route('**/api/tts', async (r) => { const b = JSON.parse(r.request().postData() || '{}'); asked.push(b.voice); const n = (b.texts || [b.text]).length; await r.fulfill({ json: n > 1 ? { audio: makeWav(0.5 * n + 1.2 * (n - 1)), mime: 'audio/wav' } : { audio: wav, mime: 'audio/wav' } }); });
+    await p5.goto(`${BASE}/app.html`);
+    await p5.click('button:has-text("Skit")');
+    await p5.selectOption('select[aria-label="Voice"]', 'gm_Kore');
+    await p5.waitForSelector('select[aria-label="Second character’s voice"]');
+    await p5.fill('#topic', 'Saving money');
+    await p5.click('#generate');
+    await p5.waitForSelector('.scene-card', { timeout: 60_000 });
+    const info = await p5.evaluate(() => { const p = window.__stickreel.state.project; return { format: p.format, duo: p.scenes.every((s) => s.characters.length === 2), speakers: new Set(p.scenes.map((s) => s.speaker)).size, set: p.scenes[0].set, close: p.scenes.some((s) => s.camera === 'close-up') }; });
+    assert.deepEqual(info, { format: 'skit', duo: true, speakers: 2, set: 'living-room', close: true });
+    assert.ok(await p5.isVisible('text=Who says this line'), 'the editor shows who says each line');
+    await p5.evaluate(() => window.__stickreel.go('preview'));
+    await p5.click('button[aria-label=Play]');
+    await p5.waitForFunction(() => window.__stickreel.state.timeline, null, { timeout: 60_000 });
+    const voiced = await p5.evaluate(() => window.__stickreel.state.timeline.scenes.filter((s) => s.clip).length);
+    const n = await p5.evaluate(() => window.__stickreel.state.project.scenes.length);
+    assert.equal(voiced, n, 'every line is voiced');
+    const voices = [...new Set(asked)].sort();
+    assert.ok(voices.length === 2 && voices.includes('Kore') && voices.includes('Puck'), `two voices, got ${voices}`);
+    await ctx.close();
+  });
+
   await step('quiz format renders answer cards and a share link opens an interactive watch page', async () => {
     const ctx = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
     const p3 = await ctx.newPage();

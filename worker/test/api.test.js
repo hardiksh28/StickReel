@@ -201,3 +201,13 @@ test('/api/visuals: exact brand logo first, near matches flagged, photos left to
   const bad = await call('/api/visuals', { query: '<<>>', type: 'photo' }, {}, '3.3.3.3');
   assert.equal(bad.status, 400);
 });
+
+test('skit scenes keep the speaker and the place', () => {
+  const p = sanitizeProject({ title: 'T', scenes: [
+    { narration: 'Hi', characters: [{ pose: 'crossarms', expression: 'smug' }, { pose: 'laugh', expression: 'laughing' }], speaker: 1, set: 'park', camera: 'reaction' },
+    { narration: 'Yo', characters: [{}], speaker: 1, set: 'mars' },
+  ] });
+  assert.equal(p.scenes[0].speaker, 1); assert.equal(p.scenes[0].set, 'park'); assert.equal(p.scenes[0].camera, 'reaction');
+  assert.equal(p.scenes[0].characters[0].pose, 'crossarms'); assert.equal(p.scenes[0].characters[1].expression, 'laughing');
+  assert.equal(p.scenes[1].speaker, undefined); assert.equal(p.scenes[1].set, undefined);
+});

@@ -4,9 +4,10 @@
 export const POSES = [
   'idle', 'talk', 'wave', 'point', 'think', 'celebrate', 'sad', 'shrug',
   'walk', 'run', 'jump', 'sit', 'facepalm', 'surprised', 'thumbsup', 'present',
+  'scared', 'laugh', 'crossarms',
 ];
 
-export const EXPRESSIONS = ['neutral', 'happy', 'sad', 'angry', 'surprised', 'thinking', 'wink'];
+export const EXPRESSIONS = ['neutral', 'happy', 'sad', 'angry', 'surprised', 'thinking', 'wink', 'scared', 'smug', 'laughing', 'annoyed'];
 
 export const PROPS = [
   'none', 'lightbulb', 'phone', 'money', 'heart', 'question', 'exclamation', 'chart-up',
@@ -14,7 +15,9 @@ export const PROPS = [
   'check', 'cross', 'brain', 'trophy', 'coffee', 'gift', 'lock', 'bank', 'card',
 ];
 
-export const CAMERAS = ['static', 'zoom-in', 'zoom-out', 'pan-left', 'pan-right', 'shake'];
+export const CAMERAS = ['static', 'zoom-in', 'zoom-out', 'pan-left', 'pan-right', 'shake', 'close-up', 'reaction'];
+/** Drawn places a scene can happen in ('none' keeps the plain style background). */
+export const SETS = ['none', 'living-room', 'office', 'classroom', 'street', 'park'];
 export const SIDES = ['left', 'center', 'right'];
 export const SFX = ['none', 'pop', 'whoosh', 'ding', 'boing', 'thud'];
 
@@ -27,6 +30,7 @@ export const FORMATS = {
   myth: { label: 'Myth vs fact', hint: 'Bust common misconceptions' },
   top5: { label: 'Top 5', hint: 'A countdown of five quick points' },
   quiz: { label: 'Quiz', hint: 'Viewers guess the answer before a countdown ends' },
+  skit: { label: 'Skit', hint: 'Two characters talk, with a funny twist at the end' },
 };
 export const CAPTION_POSITIONS = ['bottom', 'middle'];
 export const CAPTION_SIZES = ['s', 'm', 'l'];
@@ -74,6 +78,8 @@ export function normalizeScene(s = {}, i = 0) {
     ...(normalizeVO(s.vo) ? { vo: normalizeVO(s.vo) } : {}),
     ...(normalizeInteractive(s.interactive) ? { interactive: normalizeInteractive(s.interactive) } : {}),
     bubble: str(s.bubble, 60),
+    speaker: characters.length > 1 && +s.speaker === 1 ? 1 : 0,
+    set: pick(s.set, SETS, 'none'),
     ...(normalizeImage(s.image) ? { image: normalizeImage(s.image) } : {}),
     ...(normalizeVisual(s.visual) ? { visual: normalizeVisual(s.visual) } : {}),
   };
@@ -139,6 +145,7 @@ export function normalizeProject(p = {}) {
     aspect: pick(p.aspect, Object.keys(ASPECTS), '9:16'),
     voice: str(p.voice, 30) || 'af_heart',
     voiceSpeed: [0.9, 1, 1.15].includes(+p.voiceSpeed) ? +p.voiceSpeed : 1,
+    voice2: str(p.voice2, 30) || null, // the second character's voice in dialogue; null = a contrasting one is picked
     format: Object.keys(FORMATS).includes(p.format) ? p.format : 'explainer',
     cast: [0, 1].map((i) => {
       const c = (Array.isArray(p.cast) && p.cast[i]) || DEFAULT_CAST[i];

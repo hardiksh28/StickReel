@@ -48,6 +48,17 @@ const FORMAT_BANKS = {
     { n: 'The winner depends on what you want most.', p: 'shrug', e: 'neutral', prop: 'trophy', txt: 'The verdict', sfx: 'ding', two: ['shrug', 'celebrate'] },
     { n: 'Which side are you on? Comment and follow!', p: 'wave', e: 'wink', prop: 'heart', txt: 'Your pick?', sfx: 'pop', cam: 'zoom-out', two: ['wave', 'wave'] },
   ],
+  // Skits: two characters, every line is dialogue. s = who speaks (0 left, 1 right), f = [left face, right face].
+  skit: [
+    { n: 'Okay, I finally understand {t}.', s: 0, two: ['crossarms', 'idle'], f: ['smug', 'neutral'], txt: '{T}', cam: 'static' },
+    { n: 'Really? Then explain it to me.', s: 1, two: ['idle', 'crossarms'], f: ['neutral', 'smug'], cam: 'close-up' },
+    { n: 'Easy. It is all about doing the basics every day.', s: 0, two: ['talk', 'think'], f: ['happy', 'thinking'], cam: 'close-up' },
+    { n: 'Wait, that is it? No secret trick?', s: 1, two: ['idle', 'surprised'], f: ['neutral', 'surprised'], cam: 'close-up' },
+    { n: 'Nope. Small steps, done often, beat one big effort.', s: 0, two: ['present', 'idle'], f: ['happy', 'neutral'], cam: 'close-up' },
+    { n: 'Then why did you skip it all week?', s: 1, two: ['surprised', 'point'], f: ['surprised', 'smug'], cam: 'reaction', sfx: 'boing' },
+    { n: 'Umm. Well. About that.', s: 0, two: ['scared', 'point'], f: ['scared', 'smug'], cam: 'close-up' },
+    { n: 'Starting tomorrow. Definitely tomorrow.', s: 0, two: ['shrug', 'facepalm'], f: ['annoyed', 'laughing'], cam: 'static', sfx: 'thud' },
+  ],
   myth: [
     { n: 'Three myths about {t} you probably believe.', p: 'surprised', e: 'surprised', prop: 'warning', txt: '3 myths', sfx: 'pop', cam: 'zoom-in' },
     { n: 'Myth one: it is only for experts. Not true.', p: 'facepalm', e: 'sad', prop: 'cross', txt: 'Myth #1', sfx: 'thud' },
@@ -72,7 +83,7 @@ export function offlineScript({ topic, length = 30, language = 'en', ...rest }) 
   const bank = language === 'hi' ? HI : (FORMAT_BANKS[rest.format] || EN);
   const want = Math.max(4, Math.min(bank.length, Math.round(length / 5)));
   // keep hook + ending, sample the middle
-  const middle = bank.slice(1, -1).slice(0, want - 2);
+  const middle = rest.format === 'skit' ? bank.slice(1, -2).slice(0, Math.max(1, want - 3)).concat(bank.slice(-2, -1)) : bank.slice(1, -1).slice(0, want - 2);
   const chosen = [bank[0], ...middle, bank[bank.length - 1]];
   const fill = (s) => s.replaceAll('{T}', T).replaceAll('{t}', t);
   return normalizeProject({
@@ -83,12 +94,14 @@ export function offlineScript({ topic, length = 30, language = 'en', ...rest }) 
     title: T,
     scenes: chosen.map((b) => ({
       narration: fill(b.n),
-      onScreenText: fill(b.txt).slice(0, 40),
-      characters: b.two ? [{ pose: b.two[0], expression: b.e, side: 'left' }, { pose: b.two[1], expression: 'neutral', side: 'right' }] : [{ pose: b.p, expression: b.e, side: 'center' }],
-      prop: b.prop,
+      onScreenText: fill(b.txt || '').slice(0, 40),
+      characters: b.two ? [{ pose: b.two[0], expression: b.f?.[0] || b.e, side: 'left' }, { pose: b.two[1], expression: b.f?.[1] || 'neutral', side: 'right' }] : [{ pose: b.p, expression: b.e, side: 'center' }],
+      prop: b.prop || 'none',
+      ...(b.s != null ? { speaker: b.s } : {}),
+      ...(rest.format === 'skit' ? { set: 'living-room' } : {}),
       ...(b.quiz ? { interactive: { kind: 'quiz', seconds: 5, ...b.quiz } } : {}),
       camera: b.cam || 'static',
-      sfx: b.sfx,
+      sfx: b.sfx || 'none',
     })),
   });
 }
