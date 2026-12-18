@@ -78,10 +78,11 @@ async function handleOwnStory(body, story, env, cors) {
   const language = body.language === 'hi' || /[\u0900-\u097F]/.test(story) ? 'hi' : 'en';
   const storyWords = story.split(/\s+/).length;
   // Long stories keep their words and simply make a longer video (up to 18 scenes).
-  const scenes = Math.max(4, Math.min(18, Math.max(Math.round(length / 5), Math.round(storyWords / 18))));
+  const sentenceCount = (story.match(/[^.!?।\n]+[.!?।]*/g) || []).filter((x) => x.trim().length > 2).length;
+  const scenes = Math.max(4, Math.min(18, Math.max(Math.round(length / 5), Math.round(storyWords / 18), sentenceCount)));
   const prompt = `Format: ${FORMAT_RULES.story}
 This is the person's OWN story. Turn it into exactly ${scenes} scenes.
-- Keep their plot, names, order of events and ending. Use their own words for the narration wherever you can; only trim or lightly smooth sentences so each scene is 1-2 short spoken sentences. Never add new events, morals or facts they did not write.
+- Keep their plot, names, order of events and ending, including the very last sentence. Use their own words for the narration wherever you can; only trim or lightly smooth sentences so each scene is 1-2 short spoken sentences. Never add new events, morals or facts they did not write.
 - Write in the same language as the story.
 - title: a short title taken from the story.
 Their story, between the markers:
